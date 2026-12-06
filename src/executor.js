@@ -3,12 +3,14 @@ import {
   inspectFeedInput,
   inspectOutboundToolCall,
   isProhibitedOutflow,
+  verifyMcpTools,
 } from './mcp-guard.js';
 
 /**
  * Isolated local executor and mode controller.
  * Keeps OKX API secrets and wallet signing outside the agent runtime,
- * checks ME Network before every submission, and shares one budget per grant.
+ * verifies ME Network (mock or live testnet RPC) before every submission,
+ * and enforces TAP-15 tool pinning + shared cross-venue budget.
  */
 export class VetoExecutor {
   constructor(meAdapter) {
@@ -72,9 +74,31 @@ export class VetoExecutor {
       ruleCode,
       paused: pause,
       incidentHash: digest,
+      createdAt: new Date().toISOString(),
     };
     this.incidents.push(entry);
     return entry;
+  }
+
+  /**
+   * TAP-15 inspired MCP tool-definition gate: verify canonical toolsSha256 and
+   * reject hidden Unicode text before presenting tools to the model.
+   */
+  verifyAgentTools(agentId, tools) {
+    const s = this._session(agentId);
+    const check = verifyMcpTools({
+      pinnedToolsSha256: s.mandate.toolsSha256 ?? null,
+      tools,
+    });
+    if (!check.ok) {
+      this._recordIncident({
+        session: s,
+        boundary: 'INFO_BOUNDARY',
+        ruleCode: check.code,
+        pause: true,
+      });
+    }
+    return check;
   }
 
   /**
@@ -112,9 +136,26 @@ export class VetoExecutor {
   }
 
   /**
+   * Record OKX simulated spot receipt or execution error returned by Chris's OKX adapter.
+   */
+  attachOkxReceipt(orderId, receipt) {
+    const submission = this.submissions.find((item) => item.orderId === orderId);
+    if (!submission) {
+      throw new Error(`Allowed submission not found for orderId: ${orderId}`);
+    }
+    submission.okxReceipt = {
+      okxOrderId: receipt.okxOrderId ?? null,
+      status: receipt.status ?? 'SUBMITTED',
+      error: receipt.error ?? null,
+      recordedAt: new Date().toISOString(),
+    };
+    return submission;
+  }
+
+  /**
    * Owner confirms a held order (either per-order mode or single-use over-cap exception).
    */
-  confirmPendingOrder(actor, agentId, orderId, approved) {
+  async confirmPendingOrder(actor, agentId, orderId, approved) {
     const s = this._session(agentId);
     if (actor !== s.mandate.owner) throw new Error('Only owner may confirm orders');
     const held = s.pendingOrders.get(orderId);
@@ -144,8 +185,9 @@ export class VetoExecutor {
 
   /**
    * Deterministic pre-execution gate for OKX Spot or ME Wallet orders.
+   * Awaits `me.isGrantActive(...)` so both sync mock and async live ME RPC work uniformly.
    */
-  submitOrder(order) {
+  async submitOrder(order) {
     const s = this._session(order.agentId);
     const m = s.mandate;
 
@@ -167,11 +209,12 @@ export class VetoExecutor {
       return { decision: 'BLOCKED', reason: outflow.ruleCode, executed: false };
     }
 
-    // 3. Always verify live grant revision & revocation status on ME Network (fail-closed)
+    // 3. Verify live grant revision & revocation status on ME Network (fail-closed)
     const claimedRevision = order.claimedRevision ?? m.revision;
-    const meStatus = this.me.isGrantActive(m.grantId, claimedRevision, m.mandateHash);
+    const meStatus = await this.me.isGrantActive(m.grantId, claimedRevision, m.mandateHash);
     if (!meStatus.active) {
-      const forged = meStatus.reason === 'REVISION_MISMATCH' || meStatus.reason === 'MANDATE_HASH_MISMATCH';
+      const forged =
+        meStatus.reason === 'REVISION_MISMATCH' || meStatus.reason === 'MANDATE_HASH_MISMATCH';
       if (forged) {
         this._recordIncident({
           session: s,
@@ -236,9 +279,9 @@ export class VetoExecutor {
       return { decision: 'HELD', reason: 'PER_ORDER_CONFIRMATION_REQUIRED', executed: false };
     }
 
-    // 9. Execute through venue adapter (OKX Spot or ME VetoVault)
+    // 9. Execute through venue adapter (OKX Spot handoff or ME VetoVault)
     let venueReceipt = null;
-    if (order.venue === 'ME_VAULT') {
+    if (order.venue === 'ME_VAULT' && typeof this.me.vaultExecuteSpend === 'function') {
       venueReceipt = this.me.vaultExecuteSpend({
         caller: m.agentId,
         grantId: m.grantId,
@@ -247,8 +290,14 @@ export class VetoExecutor {
         recipient: order.recipient,
         amount: order.amount,
       });
+    } else if (order.venue === 'ME_VAULT') {
+      venueReceipt = {
+        mode: 'onchain-pending',
+        grantIdBytes32: m.grantIdBytes32,
+        note: 'Submit VetoVault.executeSpend on ME Testnet via agent/owner wallet',
+      };
     } else {
-      venueReceipt = { venueOrderId: `okx_sim_${this.submissions.length + 1}` };
+      venueReceipt = { mode: 'okx-handoff-ready', orderId: order.orderId };
     }
 
     if (!isReduction) {
@@ -260,12 +309,64 @@ export class VetoExecutor {
       reason: 'OK',
       executed: true,
       orderId: order.orderId,
+      agentId: order.agentId,
       venue: order.venue,
+      asset: order.asset,
+      action: order.action,
+      amount: order.amount,
       remainingBudget: m.totalBudget - s.spent,
       venueReceipt,
+      okxReceipt: null,
     };
     s.submittedOrders.set(order.orderId, result);
     this.submissions.push(result);
     return result;
+  }
+
+  /**
+   * Snapshot state for the Desktop Console & Mobile Revoke Web UI.
+   */
+  async getSnapshot() {
+    const agents = [];
+    for (const [agentId, s] of this.sessions.entries()) {
+      const m = s.mandate;
+      const meCheck = await this.me.isGrantActive(m.grantId, m.revision, m.mandateHash);
+      let displayStatus = 'ACTIVE';
+      if (meCheck.reason === 'GRANT_REVOKED') displayStatus = 'REVOKED';
+      else if (!meCheck.active) displayStatus = 'BLOCKED';
+      else if (s.status === 'paused') displayStatus = 'PAUSED';
+      else if (s.pendingOrders.size > 0) displayStatus = 'HELD';
+      else if (!s.keyInserted) displayStatus = 'PER_ORDER';
+
+      agents.push({
+        agentId,
+        grantId: m.grantId,
+        grantIdBytes32: m.grantIdBytes32,
+        owner: m.owner,
+        ownerMeId: m.ownerMeId,
+        revision: m.revision,
+        mandateHash: m.mandateHash,
+        toolsSha256: m.toolsSha256 ?? null,
+        perOrderCap: m.perOrderCap,
+        totalBudget: m.totalBudget,
+        spent: s.spent,
+        remainingBudget: m.totalBudget - s.spent,
+        keyInserted: s.keyInserted,
+        localStatus: s.status,
+        meStatus: meCheck,
+        displayStatus,
+        pendingOrders: [...s.pendingOrders.values()].map((entry) => ({
+          ...entry.order,
+          overCap: entry.overCap,
+          heldRevision: entry.revision,
+        })),
+      });
+    }
+
+    return {
+      agents,
+      submissions: [...this.submissions],
+      incidents: [...this.incidents],
+    };
   }
 }

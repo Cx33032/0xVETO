@@ -1,0 +1,9 @@
+[profile.default]
+src = "contracts"
+test = "test/foundry"
+out = "out"
+libs = []
+solc = "0.8.20"
+evm_version = "paris"
+optimizer = true
+optimizer_runs = 200

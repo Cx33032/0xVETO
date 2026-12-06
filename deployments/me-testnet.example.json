@@ -1,0 +1,12 @@
+{
+  "network": "me-testnet",
+  "cosmosChainId": "mechain_400-1",
+  "evmChainId": 400,
+  "rpcUrl": "http://118.175.0.249:8545",
+  "explorerUrl": "https://www.explorer-testnet.me/",
+  "registryAddress": "0x0000000000000000000000000000000000000000",
+  "registryDeployTx": "",
+  "vaultAddress": "0x0000000000000000000000000000000000000000",
+  "vaultDeployTx": "",
+  "note": "Copy/generate real deployments/me-testnet.json via `npm run deploy:testnet`"
+}

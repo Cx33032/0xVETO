@@ -1,8 +1,22 @@
 import { createHash } from 'node:crypto';
 
 /**
+ * Deterministically convert a human-readable grantId into a 0x-prefixed bytes32 hex string
+ * matching Solidity `bytes32` keys in VetoMandateRegistry and VetoVault.
+ */
+export function grantIdToBytes32(grantId) {
+  if (typeof grantId !== 'string' || !grantId.trim()) {
+    throw new Error('grantId must be a non-empty string');
+  }
+  if (/^0x[0-9a-fA-F]{64}$/.test(grantId)) {
+    return grantId.toLowerCase();
+  }
+  return '0x' + createHash('sha256').update(grantId, 'utf8').digest('hex');
+}
+
+/**
  * Compute a deterministic SHA-256 hex fingerprint (0x-prefixed) for a mandate
- * without revealing private strategy notes or off-chain exchange secrets.
+ * (including optional TAP-15 pinned MCP toolsSha256) without revealing off-chain secrets.
  */
 export function computeMandateHash(mandate) {
   const canonical = {
@@ -17,6 +31,7 @@ export function computeMandateHash(mandate) {
     perOrderCap: mandate.perOrderCap,
     totalBudget: mandate.totalBudget,
     expiresAt: mandate.expiresAt ?? 0,
+    toolsSha256: mandate.toolsSha256 ?? null,
   };
   return '0x' + createHash('sha256').update(JSON.stringify(canonical)).digest('hex');
 }
@@ -35,6 +50,7 @@ export function createMandate({
   perOrderCap,
   totalBudget,
   expiresAt = 0,
+  toolsSha256 = null,
 }) {
   if (!grantId || !owner || !agentId) {
     throw new Error('grantId, owner, and agentId are required');
@@ -48,6 +64,7 @@ export function createMandate({
 
   const base = {
     grantId,
+    grantIdBytes32: grantIdToBytes32(grantId),
     owner,
     ownerMeId,
     agentId,
@@ -58,6 +75,7 @@ export function createMandate({
     perOrderCap,
     totalBudget,
     expiresAt,
+    toolsSha256,
   };
 
   return {

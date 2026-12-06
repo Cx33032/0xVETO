@@ -12,6 +12,14 @@ import "./VetoMandateRegistry.sol";
  */
 contract VetoVault {
     VetoMandateRegistry public immutable registry;
+    uint256 private _unlocked = 1;
+
+    modifier nonReentrant() {
+        require(_unlocked == 1, "Reentrancy");
+        _unlocked = 2;
+        _;
+        _unlocked = 1;
+    }
 
     mapping(bytes32 => uint256) public balances;
     mapping(bytes32 => uint256) public spent;
@@ -103,6 +111,25 @@ contract VetoVault {
         emit ExceptionApproved(grantId, expectedRevision, orderId, recipient, amount);
     }
 
+    function _validateGrantForSpend(
+        bytes32 grantId,
+        uint32 expectedRevision
+    ) internal view returns (uint256 perOrderCap, uint256 totalBudget, uint32 revision) {
+        address owner;
+        address agent;
+        uint64 expiresAt;
+        bool revoked;
+        bool exists;
+        (owner, agent, , perOrderCap, totalBudget, expiresAt, revision, revoked, exists) =
+            registry.grants(grantId);
+
+        require(exists, "Grant not found");
+        require(!revoked, "Grant revoked");
+        require(expiresAt == 0 || block.timestamp <= expiresAt, "Grant expired");
+        require(revision == expectedRevision, "Stale or forged revision");
+        require(msg.sender == agent || msg.sender == owner, "Unauthorized caller");
+    }
+
     /**
      * @notice Execute a protected on-chain transfer/spend within mandate bounds.
      */
@@ -112,27 +139,17 @@ contract VetoVault {
         bytes32 orderId,
         address recipient,
         uint256 amount
-    ) external {
-        (
-            address owner,
-            address agent,
-            uint256 perOrderCap,
-            uint256 totalBudget,
-            uint64 expiresAt,
-            uint32 revision,
-            bool revoked,
-            bool exists
-        ) = _grantInfo(grantId);
+    ) external nonReentrant {
+        (uint256 perOrderCap, uint256 totalBudget, uint32 revision) =
+            _validateGrantForSpend(grantId, expectedRevision);
 
-        require(exists, "Grant not found");
-        require(!revoked, "Grant revoked");
-        require(expiresAt == 0 || block.timestamp <= expiresAt, "Grant expired");
-        require(revision == expectedRevision, "Stale or forged revision");
-        require(msg.sender == agent || msg.sender == owner, "Unauthorized caller");
+        require(recipient != address(0), "Invalid recipient");
         require(allowedRecipients[grantId][recipient], "Recipient not allowlisted");
         require(!consumedOrders[grantId][orderId], "Duplicate order");
         require(amount > 0 && balances[grantId] >= amount, "Insufficient vault balance");
-        require(spent[grantId] + amount <= totalBudget, "Exceeds cumulative budget");
+
+        uint256 newSpent = spent[grantId] + amount;
+        require(newSpent <= totalBudget, "Exceeds cumulative budget");
 
         if (amount > perOrderCap) {
             bytes32 expectedDigest = keccak256(abi.encode(expectedRevision, recipient, amount));
@@ -144,11 +161,8 @@ contract VetoVault {
         }
 
         consumedOrders[grantId][orderId] = true;
-        spent[grantId] += amount;
+        spent[grantId] = newSpent;
         balances[grantId] -= amount;
-
-        (bool sent, ) = recipient.call{value: amount}("");
-        require(sent, "Transfer failed");
 
         emit SpendExecuted(
             grantId,
@@ -156,22 +170,25 @@ contract VetoVault {
             orderId,
             recipient,
             amount,
-            totalBudget - spent[grantId]
+            totalBudget - newSpent
         );
+
+        (bool sent, ) = recipient.call{value: amount}("");
+        require(sent, "Transfer failed");
     }
 
     /**
      * @notice Owner can reclaim funds at any time, including after revocation.
      */
-    function withdrawByOwner(bytes32 grantId, uint256 amount) external {
+    function withdrawByOwner(bytes32 grantId, uint256 amount) external nonReentrant {
         (address owner, , , , , , , bool exists) = _grantInfo(grantId);
         require(exists && msg.sender == owner, "Only grant owner");
         require(amount > 0 && balances[grantId] >= amount, "Insufficient balance");
 
         balances[grantId] -= amount;
+        emit OwnerWithdrawn(grantId, owner, amount);
+
         (bool sent, ) = owner.call{value: amount}("");
         require(sent, "Withdraw failed");
-
-        emit OwnerWithdrawn(grantId, owner, amount);
     }
 }
