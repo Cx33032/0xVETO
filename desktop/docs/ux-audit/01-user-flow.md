@@ -76,7 +76,7 @@ stateDiagram-v2
 Notes:
 - **Every launch goes through `idle`.** Nothing skips it for a returning user. `Session::enable` already returns `saved: true`, so the frontend has the information it needs to skip it.
 - `active → leaving → home` takes **≥1.17 s of forced waiting** after the backend has answered: 320 ms minimum plus 850 ms. Measured from the click, it is ~1.8 s.
-- The error path throws away the backend's message (`main.tsx:47-51` replaces it with a constant string).
+- The error path throws away the backend's message (`main.tsx:47` replaces it with a constant string).
 
 ### 2.3 Current Home overlays [Code `src/Overview.tsx`]
 
@@ -98,7 +98,7 @@ Format: **Current page → User action → Trigger condition → Current behavio
 |---|---|---|---|---|---|
 | Launch | Click **Enable protection** | `enable_protection` resolves, whatever its content | Button turns to "✓ Protection active" and the status turns to "Active". Home shows **"Protection active"** next to **"Setup required"** [Run evidence/04]. In reality no mandate exists, the per-order limit is "Not set", and nothing intercepts anything. | The status is **derived** from state (§5). With no saved budget or mandate it reads **"Not protected · Set up"**. A preview build always carries a **Preview** marker. "Active" is used only when enforcement is real (track B), or labelled "Preview armed" in track A. | Home in `NotProtected` state with the setup banner |
 
-Files: `LaunchScreen.tsx:27,37`, `Overview.tsx:145-149`, `main.tsx:41-43`.
+Files: `LaunchScreen.tsx:29,39`, `Overview.tsx:145-149`, `main.tsx:41-43`.
 
 ### F-02 · P0 · Unreadable settings cause a permanent lockout
 | Current page | User action | Trigger condition | Current behaviour | Expected behaviour | Destination |
