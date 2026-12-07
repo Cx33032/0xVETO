@@ -1,0 +1,13 @@
+[package]
+name = "veto-desktop"
+version = "0.1.8"
+description = "0xVETO local desktop preview"
+edition = "2021"
+
+[build-dependencies]
+tauri-build = { version = "2", features = [] }
+
+[dependencies]
+tauri = { version = "2", features = [] }
+serde = { version = "1", features = ["derive"] }
+tempfile = "3"

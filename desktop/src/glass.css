@@ -1,0 +1,17 @@
+@layer theme, base, components, utilities;
+@import "tailwindcss/theme.css" layer(theme);
+@import "tailwindcss/utilities.css" layer(utilities) source(none);
+@source "./";
+@custom-variant dark (&:where(.dark, .dark *));
+
+/* Supply Tailwind's button baseline without applying Preflight to the whole window. */
+@layer base {
+  :where(button[data-glass-host], [data-glass-host] button) {
+    margin: 0;
+    padding: 0;
+    border: 0 solid;
+    background: transparent;
+    font: inherit;
+    color: inherit;
+  }
+}

@@ -1,0 +1,72 @@
+.account-screen {
+  position: relative;
+  isolation: isolate;
+  --account-header-height: clamp(74px, 6.3vw, 100px);
+  min-height: 100vh;
+  min-height: 100dvh;
+  display: grid;
+  grid-template-rows: auto 1fr;
+  background: #080708;
+  color: #f5f1eb;
+}
+
+@media (prefers-reduced-motion: no-preference) {
+  .account-screen[data-departing] {
+    animation: account-depart 210ms 390ms ease-in both;
+  }
+  @keyframes account-depart {
+    from { opacity: 1; }
+    to { opacity: 0; }
+  }
+}
+
+.account-header {
+  min-height: var(--account-header-height);
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  padding-inline: max(89px, 5vw) clamp(25px, 2.9vw, 49px);
+  user-select: none;
+}
+
+.account-content {
+  align-self: center;
+  justify-self: center;
+  width: min(372px, calc(100% - 48px));
+  padding-block: 28px calc(28px + var(--account-header-height));
+  display: grid;
+  text-align: center;
+}
+
+.account-content h1 {
+  margin: 0 0 30px;
+  font-size: clamp(30px, 3.2vw, 40px);
+  font-weight: 600;
+  line-height: 1.14;
+  letter-spacing: -.045em;
+}
+
+.account-content h1:focus { outline: 0; }
+
+.account-methods { display: grid; gap: 12px; }
+
+.account-note {
+  margin: 22px 0 0;
+  color: #aca6a5;
+  font-size: 13px;
+  line-height: 1.55;
+}
+
+.account-identity {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  gap: 10px;
+  margin: -8px 0 28px;
+  color: #dbd4d0;
+  font-weight: 500;
+  font-size: 18px;
+  line-height: 1.4;
+}
+
+.account-identity svg { width: 20px; height: 20px; }

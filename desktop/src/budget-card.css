@@ -1,0 +1,53 @@
+.budget-panel { position: relative; }
+.budget-digits {
+  display: flex;
+  align-items: baseline;
+  gap: .16em;
+  align-self: start;
+  max-width: 100%;
+  margin: clamp(12px,1.15vw,22px) 0 8px;
+  font-size: clamp(42px,4.5vw,76px);
+  line-height: 1.08;
+  font-weight: 730;
+  letter-spacing: -.052em;
+  cursor: text;
+}
+.budget-digits number-flow-react { font-variant-numeric: tabular-nums; }
+.budget-unit { font-size: .43em; font-weight: 650; letter-spacing: -.025em; }
+.budget-tools { display: flex; flex-wrap: wrap; align-items: center; gap: 10px; margin-bottom: 6px; }
+/* WebKit adds a light border to native popovers. The glass already draws its own edge. */
+.currency-menu[popover] { border: 0; }
+.currency-trigger { appearance: none; cursor: pointer; outline: none; }
+.currency-trigger:focus-visible { outline: 2px solid #dc9180; outline-offset: 2px; }
+.currency-trigger svg { opacity: .7; }
+.currency-trigger[aria-expanded="true"] svg { transform: rotate(180deg); }
+.currency-menu img { width: 27px; height: 27px; }
+.currency-name { display: grid; flex: 1; gap: 1px; font-size: 13px; }
+.currency-name small { font-size: 11px; opacity: .74; }
+.budget-precision {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  min-height: 32px;
+  padding-inline: 9px;
+  border: 1px solid transparent;
+  border-radius: 9px;
+  color: var(--muted);
+  transition: border-color 140ms, background-color 140ms;
+}
+.budget-precision:focus-within { border-color: #887b77; background: #0f0e10; }
+.budget-precision input {
+  width: 10ch;
+  padding: 0;
+  border: 0;
+  outline: none;
+  color: var(--cream);
+  background: transparent;
+  font: 500 13px/1.6 -apple-system,BlinkMacSystemFont,sans-serif;
+  font-variant-numeric: tabular-nums;
+}
+.budget-precision input::placeholder { color: var(--muted); opacity: 1; }
+.budget-input-error { margin: 2px 0; font-size: 13px; line-height: 1.35; color: #efa798; }
+@media (prefers-reduced-motion: reduce) {
+  .budget-precision { transition: none; }
+}
