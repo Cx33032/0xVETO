@@ -110,6 +110,10 @@ export class MeRpcAdapter {
 
   async isGrantActive(grantId, expectedRevision, expectedMandateHash) {
     try {
+      const chainId = await this.getChainId();
+      if (chainId !== ME_TESTNET_CONFIG.evmChainId) {
+        return { active: false, reason: 'ME_CHAIN_MISMATCH', chainId, source: 'me-testnet-rpc' };
+      }
       const data = encodeIsGrantActiveCall(grantId, expectedRevision, expectedMandateHash);
       const raw = await this.rpcCall('eth_call', [
         { to: this.registryAddress, data },

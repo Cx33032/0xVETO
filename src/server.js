@@ -68,7 +68,11 @@ export function createVetoRuntime({
   const deployment = loadOptionalJson(resolve(ROOT, 'deployments', 'me-testnet.json'));
   const resolvedRegistry = registryAddress || deployment?.registryAddress || null;
   const resolvedVault = vaultAddress || deployment?.vaultAddress || null;
-  const activeMode = meMode === 'testnet' && resolvedRegistry ? 'testnet' : 'mock';
+  if (!['mock', 'testnet'].includes(meMode)) throw new Error('ME_MODE must be mock or testnet');
+  if (meMode === 'testnet' && !/^0x[0-9a-f]{40}$/i.test(resolvedRegistry ?? '')) {
+    throw new Error('Testnet mode requires a valid ME registry address');
+  }
+  const activeMode = meMode;
 
   const me =
     activeMode === 'testnet'

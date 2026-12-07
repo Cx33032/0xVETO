@@ -29,9 +29,10 @@ test('MeRpcAdapter ABI encodes isGrantActive and fails closed when RPC is unreac
   const decoded = decodeIsGrantActiveReturn(abiEncodeBoolString(false, 'GRANT_REVOKED'));
   assert.deepEqual(decoded, { active: false, reason: 'GRANT_REVOKED' });
 
-  const mockFetch = async () => ({
+  const mockFetch = async (_, { body }) => ({
     ok: true,
-    json: async () => ({ jsonrpc: '2.0', id: 1, result: abiEncodeBoolString(true, 'OK') }),
+    json: async () => ({ jsonrpc: '2.0', id: 1, result:
+      JSON.parse(body).method === 'eth_chainId' ? '0x190' : abiEncodeBoolString(true, 'OK') }),
   });
   const okRpc = new MeRpcAdapter({
     registryAddress: '0x2222222222222222222222222222222222222222',
@@ -50,6 +51,26 @@ test('MeRpcAdapter ABI encodes isGrantActive and fails closed when RPC is unreac
   const downRes = await failingRpc.isGrantActive('grant-atlas-01', 1, hash);
   assert.equal(downRes.active, false);
   assert.equal(downRes.reason, 'ME_NETWORK_UNAVAILABLE');
+});
+
+test('explicit testnet configuration cannot silently start a mock runtime', () => {
+  assert.throws(() => createVetoServer({ meMode: 'testnet', registryAddress: 'invalid' }), /registry address/);
+  assert.throws(() => createVetoServer({ meMode: 'testent' }), /ME_MODE/);
+});
+
+test('wrong-chain endpoint is rejected before reading any grant', async () => {
+  const methods = [];
+  const rpc = new MeRpcAdapter({
+    registryAddress: '0x2222222222222222222222222222222222222222',
+    fetchImpl: async (_, { body }) => {
+      methods.push(JSON.parse(body).method);
+      return { ok: true, json: async () => ({ result: '0x1' }) };
+    },
+  });
+  const status = await rpc.isGrantActive('grant-atlas-01', 1);
+  assert.equal(status.active, false);
+  assert.equal(status.reason, 'ME_CHAIN_MISMATCH');
+  assert.deepEqual(methods, ['eth_chainId']);
 });
 
 test('HTTP API supports Chris Desktop Console, OKX handoff, TAP-15 check, and Mobile Revoke', async () => {
