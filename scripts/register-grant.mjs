@@ -4,6 +4,7 @@ import { resolve } from 'node:path';
 import { createMandate } from '../src/mandate.js';
 import { computeToolsSha256 } from '../src/mcp-guard.js';
 import { DEFAULT_OKX_MCP_TOOLS } from '../src/server.js';
+import { verifyDeployment } from '../src/deployment-check.js';
 import { loadEnvFile, resolveFoundryBinary, ROOT } from './foundry-env.mjs';
 
 loadEnvFile();
@@ -15,6 +16,7 @@ if (!existsSync(deployPath)) {
 }
 
 const deployment = JSON.parse(readFileSync(deployPath, 'utf8'));
+await verifyDeployment(deployment);
 const ownerPrivateKey = process.env.GRANT_OWNER_PRIVATE_KEY || process.env.DEPLOYER_PRIVATE_KEY;
 if (!ownerPrivateKey) {
   console.error('Set GRANT_OWNER_PRIVATE_KEY (or DEPLOYER_PRIVATE_KEY) in .env to sign registerGrant.');
