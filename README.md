@@ -13,6 +13,17 @@
 
 ## Architecture (4 Modules)
 
+### Connect the desktop console to the HARBOR testnet deployment
+
+With Node 20+, run `npm run check:deployment`, then `npm run server:testnet`.
+In a second terminal run `npm run check:console`. These commands require no signing key.
+The public addresses and deployment transaction hashes are in
+[`deployments/harbor-public.json`](deployments/harbor-public.json).
+A local `deployments/me-testnet.json` takes precedence for teams testing a separate deployment.
+The console check reads health, contract ABIs and live grant status through the HTTP API.
+Until the owner registers the matching grant, expect `BLOCKED / GRANT_NOT_FOUND`.
+Use `npm run server` with the default configuration for the offline mock demo.
+
 | Module | Location | Responsibility |
 | :--- | :--- | :--- |
 | **1. MCP Guard** | `src/mcp-guard.js` | Verifies canonical TAP-15 `toolsSha256` & invisible Unicode characters, filters feed prompt injections, and blocks outbound MCP exfiltration. |

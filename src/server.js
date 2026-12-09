@@ -58,14 +58,16 @@ async function readBody(req) {
 
 export function createVetoRuntime({
   meMode = process.env.ME_MODE || 'mock',
-  rpcUrl = process.env.ME_RPC_URL || ME_TESTNET_CONFIG.defaultEvmRpcUrl,
+  rpcUrl = process.env.ME_RPC_URL,
   registryAddress = process.env.ME_REGISTRY_ADDRESS || null,
   vaultAddress = process.env.ME_VAULT_ADDRESS || null,
   ownerAddress = process.env.CHRIS_PHONE_OWNER || '0xChrisPhoneOwner',
   ownerMeId = process.env.OWNER_ME_ID || '5010874248025',
   allowlistedDex = process.env.ALLOWLISTED_DEX || '0xUnitySwapRouter_ME',
 } = {}) {
-  const deployment = loadOptionalJson(resolve(ROOT, 'deployments', 'me-testnet.json'));
+  const deployment = loadOptionalJson(resolve(ROOT, 'deployments', 'me-testnet.json'))
+    ?? (meMode === 'testnet' ? loadOptionalJson(resolve(ROOT, 'deployments', 'harbor-public.json')) : null);
+  rpcUrl ??= deployment?.rpcUrl ?? ME_TESTNET_CONFIG.defaultEvmRpcUrl;
   const resolvedRegistry = registryAddress || deployment?.registryAddress || null;
   const resolvedVault = vaultAddress || deployment?.vaultAddress || null;
   if (!['mock', 'testnet'].includes(meMode)) throw new Error('ME_MODE must be mock or testnet');
@@ -307,7 +309,7 @@ export function createVetoServer(options = {}) {
 if (process.argv[1] && resolve(process.argv[1]) === fileURLToPath(import.meta.url)) {
   const port = Number(process.env.PORT || 8787);
   const host = process.env.HOST || '127.0.0.1';
-  const { server, runtime } = createVetoServer();
+  const { server, runtime } = createVetoServer(process.argv.includes('--testnet') ? { meMode: 'testnet' } : {});
   server.listen(port, host, () => {
     console.log(
       `0xVETO API listening on http://${host}:${port} (ME mode: ${runtime.activeMode}, RPC: ${runtime.rpcUrl})`,
