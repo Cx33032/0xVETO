@@ -1,0 +1,9 @@
+{
+  "network": "me-testnet",
+  "evmChainId": 400,
+  "rpcUrl": "http://118.175.0.249:8545",
+  "registryAddress": "0xC6d2259f31ea737878DA7F76e3187162A7a18295",
+  "registryDeployTx": "0x80648592aaeab3c37e7f4591b1d5f926098b9d35ade65f56d4c364f5c3b7a97c",
+  "vaultAddress": "0x7ca5d05b6937b4e69483A0119CaEDDE283AEa26b",
+  "vaultDeployTx": "0x279e51a81f47a7733446cc50fc7cdabbd97a5eedcdb1dc0a8e144b2cce535e0a"
+}

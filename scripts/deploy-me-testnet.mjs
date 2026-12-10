@@ -1,5 +1,6 @@
 import { execFileSync } from 'node:child_process';
 import { mkdirSync, writeFileSync } from 'node:fs';
+import { requireMeChain } from '../src/deployment-check.js';
 import { resolve } from 'node:path';
 import { loadEnvFile, resolveFoundryBinary, ROOT } from './foundry-env.mjs';
 
@@ -36,7 +37,8 @@ const chainIdHex = execFileSync(cast, ['chain-id', '--rpc-url', rpcUrl], {
   cwd: ROOT,
   encoding: 'utf8',
 }).trim();
-console.log(`2. Connected to ME RPC ${rpcUrl} (chainId=${chainIdHex})`);
+requireMeChain(chainIdHex);
+console.log(`2. Connected to ME testnet (chainId=${chainIdHex})`);
 
 console.log('3. Deploying VetoMandateRegistry...');
 const regRaw = runForge([

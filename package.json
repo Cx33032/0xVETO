@@ -9,7 +9,10 @@
   "scripts": {
     "start": "node demo.js",
     "server": "node src/server.js",
+    "server:testnet": "node src/server.js --testnet",
+    "check:console": "node scripts/check-console.mjs",
     "test": "node --test",
+    "check:deployment": "node scripts/check-deployment.mjs",
     "export:abi": "node scripts/export-abis.mjs",
     "deploy:testnet": "node scripts/deploy-me-testnet.mjs",
     "register:grant": "node scripts/register-grant.mjs"
