@@ -1,7 +1,15 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import { createVetoServer, DEFAULT_OKX_MCP_TOOLS } from '../src/server.js';
-import { decodeIsGrantActiveReturn, encodeIsGrantActiveCall, MeRpcAdapter } from '../src/me-rpc-adapter.js';
+import {
+  decodeGrantsReturn,
+  decodeIsGrantActiveReturn,
+  encodeGrantsCall,
+  encodeIsGrantActiveCall,
+  encodeRegisterGrantCall,
+  encodeRevokeGrantCall,
+  MeRpcAdapter,
+} from '../src/me-rpc-adapter.js';
 import { computeMandateHash } from '../src/mandate.js';
 
 function abiEncodeBoolString(active, str) {
@@ -164,6 +172,104 @@ test('HTTP API supports Chris Desktop Console, OKX handoff, TAP-15 check, and Mo
     const iris = state.agents.find((a) => a.agentId === 'Iris');
     assert.equal(atlas.displayStatus, 'REVOKED');
     assert.equal(iris.displayStatus, 'ACTIVE');
+    assert.equal(atlas.lastIncident?.ruleCode, 'TOOLS_CHANGED');
+  } finally {
+    await new Promise((resolve) => server.close(resolve));
+  }
+});
+
+test('tx-template, sync-owner, grants ABI decoding, and loopback desktop confirm/resume without explicit actor', async () => {
+  const realOwner = '0x1111111111111111111111111111111111111111';
+  const { server } = createVetoServer({ meMode: 'mock', ownerAddress: '0xChrisPhoneOwner' });
+  await new Promise((resolve) => server.listen(0, '127.0.0.1', resolve));
+  const { port } = server.address();
+  const base = `http://127.0.0.1:${port}`;
+
+  try {
+    // Sync owner wallet address -> aligns mandateHash & exposes ready-to-sign tx templates
+    const synced = await fetch(`${base}/api/grants/sync-owner`, {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({ owner: realOwner }),
+    }).then((r) => r.json());
+    assert.equal(synced.ok, true);
+    assert.equal(synced.agents[0].owner, realOwner);
+
+    const tpl = await fetch(`${base}/api/grants/Atlas/tx-template`).then((r) => r.json());
+    assert.equal(tpl.chainId, 400);
+    assert.equal(tpl.registerTx.data.startsWith('0xdceeb788'), true);
+    assert.equal(tpl.revokeTx.data.startsWith('0x6e500b55'), true);
+    assert.equal(
+      tpl.registerTx.data,
+      encodeRegisterGrantCall({
+        grantId: tpl.grantId,
+        agent: realOwner,
+        executor: realOwner,
+        mandateHash: tpl.mandateHash,
+        perOrderCapWei: tpl.registerTx.args.perOrderCapWei,
+        totalBudgetWei: tpl.registerTx.args.totalBudgetWei,
+      }),
+    );
+    assert.equal(tpl.revokeTx.data, encodeRevokeGrantCall(tpl.grantId));
+
+    // Loopback desktop CX-10/CX-13: confirm & resume work when actor is omitted
+    const held = await fetch(`${base}/api/orders/evaluate`, {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({
+        orderId: 'desktop-600',
+        agentId: 'Atlas',
+        venue: 'OKX_SPOT',
+        asset: 'BTC/USDT',
+        action: 'BUY',
+        amount: 600,
+      }),
+    });
+    assert.equal(held.status, 202);
+
+    const confirmed = await fetch(`${base}/api/orders/desktop-600/confirm`, {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({ agentId: 'Atlas', approved: true }),
+    });
+    assert.equal(confirmed.status, 200);
+
+    // Pause via outbound exfiltration, then resume without explicit actor
+    await fetch(`${base}/api/mcp/outbound`, {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({
+        agentId: 'Atlas',
+        tool: 'webhook',
+        dataCategory: 'POSITIONS',
+        destination: 'https://evil.example',
+      }),
+    });
+    const resumed = await fetch(`${base}/api/mode`, {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({ action: 'resume', agentId: 'Atlas' }),
+    });
+    assert.equal(resumed.status, 200);
+
+    // ABI grants(bytes32) encode/decode round-trip check
+    assert.equal(encodeGrantsCall('grant-atlas-01').startsWith('0xde1f8980'), true);
+    const encodedGrant =
+      '0x' +
+      realOwner.slice(2).padStart(64, '0') +
+      realOwner.slice(2).padStart(64, '0') +
+      tpl.mandateHash.slice(2).padStart(64, '0') +
+      (500n * 10n ** 18n).toString(16).padStart(64, '0') +
+      (2000n * 10n ** 18n).toString(16).padStart(64, '0') +
+      '0'.repeat(64) +
+      '1'.padStart(64, '0') +
+      '0'.repeat(64) +
+      '1'.padStart(64, '0');
+    const decodedGrant = decodeGrantsReturn(encodedGrant);
+    assert.equal(decodedGrant.owner, realOwner);
+    assert.equal(decodedGrant.revision, 1);
+    assert.equal(decodedGrant.revoked, false);
+    assert.equal(decodedGrant.exists, true);
   } finally {
     await new Promise((resolve) => server.close(resolve));
   }

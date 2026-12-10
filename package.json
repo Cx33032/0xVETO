@@ -10,6 +10,8 @@
     "start": "node demo.js",
     "server": "node src/server.js",
     "server:testnet": "node src/server.js --testnet",
+    "mcp:guard": "node src/mcp-proxy.js",
+    "mcp:guard:testnet": "node src/mcp-proxy.js --testnet",
     "check:console": "node scripts/check-console.mjs",
     "test": "node --test",
     "check:deployment": "node scripts/check-deployment.mjs",

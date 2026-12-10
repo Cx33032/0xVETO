@@ -1,6 +1,9 @@
 # 0xVETO HTTP API & Cross-Team Handoff Contract
 
-Default local server: `npm run server` → **`http://127.0.0.1:8787`** (CORS `*` enabled for Chris's frontend dev server).
+Default local server:
+- Offline mock mode: `npm run server` → **`http://127.0.0.1:8787`**
+- Live ME Testnet mode: `npm run server:testnet` → **`http://127.0.0.1:8787`** (reads `deployments/me-testnet.json` or falls back to `deployments/harbor-public.json`; CORS `*` enabled).
+- Runnable stdio MCP Guard server: `npm run mcp:guard` (or `npm run mcp:guard:testnet`).
 
 ---
 
@@ -28,12 +31,25 @@ Returns server status, active `meMode` (`mock` | `testnet`), `chain` metadata (`
 Returns `{ registryAddress, vaultAddress, contracts: { VetoMandateRegistry: { abi, methodIdentifiers }, VetoVault: { abi, methodIdentifiers } } }` so the Desktop and Mobile UIs never need hardcoded ABIs.
 
 ### `GET /api/state`
-Returns `{ meMode, registryAddress, vaultAddress, agents, submissions, incidents }`.
+Returns `{ meMode, rpcUrl, registryAddress, vaultAddress, explorerLinks, agents, submissions, incidents }`.
 Each agent object includes:
 - `grantId`, `grantIdBytes32` (pass `grantIdBytes32` directly to `VetoMandateRegistry.revokeGrant(bytes32)` in wallet transactions!)
 - `owner`, `ownerMeId`, `revision`, `mandateHash`, `toolsSha256`
 - `perOrderCap`, `totalBudget`, `spent`, `remainingBudget`
-- `keyInserted`, `displayStatus`, `meStatus`, `pendingOrders`
+- `keyInserted`, `displayStatus`, `meStatus`, `onChainGrant`, `lastIncident`, `pendingOrders`
+
+### `GET /api/grants/:agentId/tx-template` (Wallet Signing Helper for Chris Desktop & Mobile UI)
+Optional query params: `?owner=0x...&agent=0x...&executor=0x...`
+Returns ready-to-sign ME Testnet (`chainId: 400`, `chainIdHex: "0x190"`) transaction payloads:
+- `registerTx`: `{ to, data, args }` for `VetoMandateRegistry.registerGrant(...)`
+- `revokeTx`: `{ to, data, args }` for `VetoMandateRegistry.revokeGrant(bytes32)`
+Using `tx-template` guarantees `grantIdBytes32` and `mandateHash` match `server:testnet` byte-for-byte.
+
+### `POST /api/grants/sync-owner`
+```json
+{ "owner": "0xYourChrisMobileWalletAddress" }
+```
+Updates the local enrolled owner address and recomputes canonical `mandateHash` for `Atlas` and `Iris` so local checks align with the wallet that signed `registerGrant` on ME Testnet.
 
 ### `POST /api/orders/evaluate` (Handoff 1: Agent / OKX Pre-Execution Gate)
 ```json
@@ -53,9 +69,9 @@ Each agent object includes:
 
 ### `POST /api/orders/:orderId/confirm`
 ```json
-{ "actor": "0xChrisPhoneOwner", "agentId": "Atlas", "approved": true }
+{ "agentId": "Atlas", "approved": true, "actor": "0xChrisPhoneOwner" }
 ```
-Approves or declines a held order (or single-use over-cap exception). Returns `200 ALLOWED` if approved & active on ME, else `403`.
+Approves or declines a held order (or single-use over-cap exception). On the loopback desktop host (`127.0.0.1`), `actor` may be omitted and defaults to the enrolled grant owner (supporting `desktop/` `CX-10`/`CX-13` `engine_confirm(order_id, agent_id, approved)`). An explicitly mismatched `actor` is still rejected. Returns `200 ALLOWED` if approved & active on ME, else `403`.
 
 ### `POST /api/orders/:orderId/okx-receipt`
 ```json
@@ -70,8 +86,9 @@ Toggle key or recover from `PAUSED`:
 ```
 or
 ```json
-{ "action": "resume", "actor": "0xChrisPhoneOwner", "agentId": "Atlas" }
+{ "action": "resume", "agentId": "Atlas" }
 ```
+(`actor` is optional on loopback and defaults to the enrolled owner; mismatched `actor` is rejected.)
 
 ### `POST /api/mcp/scan-tools` (TAP-15 Pinning & Hidden-Text Check)
 ```json

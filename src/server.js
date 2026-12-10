@@ -3,36 +3,26 @@ import { existsSync, readFileSync } from 'node:fs';
 import { dirname, resolve } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { createMandate } from './mandate.js';
-import { computeToolsSha256 } from './mcp-guard.js';
 import { ME_TESTNET_CONFIG, MeNetworkAdapter } from './me-adapter.js';
-import { MeRpcAdapter } from './me-rpc-adapter.js';
+import {
+  encodeRegisterGrantCall,
+  encodeRevokeGrantCall,
+  MeRpcAdapter,
+} from './me-rpc-adapter.js';
 import { VetoExecutor } from './executor.js';
+import {
+  createDefaultAtlasMandate,
+  createDefaultIrisMandate,
+  DEFAULT_ALLOWLISTED_DEX,
+  DEFAULT_OKX_MCP_TOOLS,
+  DEFAULT_OWNER,
+  DEFAULT_OWNER_ME_ID,
+} from './presets.js';
+
+export { DEFAULT_OKX_MCP_TOOLS };
 
 const __dirname = dirname(fileURLToPath(import.meta.url));
 const ROOT = resolve(__dirname, '..');
-
-export const DEFAULT_OKX_MCP_TOOLS = [
-  {
-    name: 'get_market_ticker',
-    title: 'OKX Market Ticker',
-    description: 'Read public spot ticker price for an allowed trading pair.',
-    inputSchema: { type: 'object', properties: { symbol: { type: 'string' } }, required: ['symbol'] },
-  },
-  {
-    name: 'place_spot_order',
-    title: 'OKX Spot Order Proposal',
-    description: 'Propose a spot order to 0xVETO for deterministic pre-execution verification.',
-    inputSchema: {
-      type: 'object',
-      properties: {
-        symbol: { type: 'string' },
-        side: { type: 'string', enum: ['BUY', 'SELL'] },
-        amountUsdt: { type: 'number' },
-      },
-      required: ['symbol', 'side', 'amountUsdt'],
-    },
-  },
-];
 
 function loadOptionalJson(path) {
   if (!existsSync(path)) return null;
@@ -56,17 +46,31 @@ async function readBody(req) {
   return JSON.parse(Buffer.concat(chunks).toString('utf8'));
 }
 
+function explorerLinksFor(deployment, registryAddress, vaultAddress) {
+  const base = (deployment?.explorerUrl || ME_TESTNET_CONFIG.explorerUrl).replace(/\/$/, '');
+  return {
+    base,
+    registry: registryAddress ? `${base}/address/${registryAddress}` : null,
+    vault: vaultAddress ? `${base}/address/${vaultAddress}` : null,
+    registryDeployTx: deployment?.registryDeployTx
+      ? `${base}/tx/${deployment.registryDeployTx}`
+      : null,
+    vaultDeployTx: deployment?.vaultDeployTx ? `${base}/tx/${deployment.vaultDeployTx}` : null,
+  };
+}
+
 export function createVetoRuntime({
   meMode = process.env.ME_MODE || 'mock',
   rpcUrl = process.env.ME_RPC_URL,
   registryAddress = process.env.ME_REGISTRY_ADDRESS || null,
   vaultAddress = process.env.ME_VAULT_ADDRESS || null,
-  ownerAddress = process.env.CHRIS_PHONE_OWNER || '0xChrisPhoneOwner',
-  ownerMeId = process.env.OWNER_ME_ID || '5010874248025',
-  allowlistedDex = process.env.ALLOWLISTED_DEX || '0xUnitySwapRouter_ME',
+  ownerAddress = process.env.CHRIS_PHONE_OWNER || DEFAULT_OWNER,
+  ownerMeId = process.env.OWNER_ME_ID || DEFAULT_OWNER_ME_ID,
+  allowlistedDex = process.env.ALLOWLISTED_DEX || DEFAULT_ALLOWLISTED_DEX,
 } = {}) {
-  const deployment = loadOptionalJson(resolve(ROOT, 'deployments', 'me-testnet.json'))
-    ?? (meMode === 'testnet' ? loadOptionalJson(resolve(ROOT, 'deployments', 'harbor-public.json')) : null);
+  const deployment =
+    loadOptionalJson(resolve(ROOT, 'deployments', 'me-testnet.json')) ??
+    (meMode === 'testnet' ? loadOptionalJson(resolve(ROOT, 'deployments', 'harbor-public.json')) : null);
   rpcUrl ??= deployment?.rpcUrl ?? ME_TESTNET_CONFIG.defaultEvmRpcUrl;
   const resolvedRegistry = registryAddress || deployment?.registryAddress || null;
   const resolvedVault = vaultAddress || deployment?.vaultAddress || null;
@@ -76,7 +80,7 @@ export function createVetoRuntime({
   }
   const activeMode = meMode;
 
-  const me =
+  let me =
     activeMode === 'testnet'
       ? new MeRpcAdapter({
           rpcUrl,
@@ -86,37 +90,23 @@ export function createVetoRuntime({
       : new MeNetworkAdapter();
 
   const executor = new VetoExecutor(me);
-  const pinnedToolsSha256 = computeToolsSha256(DEFAULT_OKX_MCP_TOOLS);
+  let activeOwner = ownerAddress;
 
-  function seedDefaultAgents() {
-    const atlas = createMandate({
-      grantId: 'grant-atlas-01',
-      owner: ownerAddress,
+  function seedDefaultAgents(owner = activeOwner) {
+    const atlas = createDefaultAtlasMandate({
+      owner,
       ownerMeId,
-      agentId: 'Atlas',
-      allowedAssets: ['BTC/USDT', 'MEC/USDT'],
-      allowedVenues: ['OKX_SPOT', 'ME_VAULT'],
-      allowedRecipients: [allowlistedDex],
-      perOrderCap: 500,
-      totalBudget: 2000,
-      toolsSha256: pinnedToolsSha256,
+      allowlistedDex,
     });
-    const iris = createMandate({
-      grantId: 'grant-iris-01',
-      owner: ownerAddress,
+    const iris = createDefaultIrisMandate({
+      owner,
       ownerMeId,
-      agentId: 'Iris',
-      allowedAssets: ['BTC/USDT'],
-      allowedVenues: ['OKX_SPOT'],
-      perOrderCap: 700,
-      totalBudget: 2000,
-      toolsSha256: pinnedToolsSha256,
     });
 
     if (activeMode === 'mock') {
       me.registerGrant(atlas);
       me.registerGrant(iris);
-      me.vaultDeposit(ownerAddress, atlas.grantId, 1500);
+      me.vaultDeposit(owner, atlas.grantId, 1500);
     }
     executor.enrollAgent(atlas, { keyInserted: true });
     executor.enrollAgent(iris, { keyInserted: true });
@@ -127,20 +117,31 @@ export function createVetoRuntime({
   return {
     activeMode,
     rpcUrl,
+    deployment,
     registryAddress: resolvedRegistry,
     vaultAddress: resolvedVault,
-    me,
+    explorerLinks: explorerLinksFor(deployment, resolvedRegistry, resolvedVault),
+    get me() {
+      return me;
+    },
     executor,
+    syncOwner(nextOwner) {
+      if (!/^0x[0-9a-f]{40}$/i.test(nextOwner ?? '')) {
+        throw new Error('owner must be a valid 0x EVM address');
+      }
+      activeOwner = nextOwner;
+      this.reset();
+      return activeOwner;
+    },
     reset() {
       if (activeMode === 'mock') {
-        const freshMe = new MeNetworkAdapter();
-        executor.me = freshMe;
-        this.me = freshMe;
+        me = new MeNetworkAdapter();
+        executor.me = me;
       }
       executor.sessions.clear();
       executor.submissions = [];
       executor.incidents = [];
-      seedDefaultAgents();
+      seedDefaultAgents(activeOwner);
     },
   };
 }
@@ -171,8 +172,12 @@ export function createVetoServer(options = {}) {
           service: '0xveto-local-executor',
           meMode: runtime.activeMode,
           chain: ME_TESTNET_CONFIG,
+          rpcUrl: runtime.rpcUrl,
           registryAddress: runtime.registryAddress,
           vaultAddress: runtime.vaultAddress,
+          registryDeployTx: runtime.deployment?.registryDeployTx ?? null,
+          vaultDeployTx: runtime.deployment?.vaultDeployTx ?? null,
+          explorerLinks: runtime.explorerLinks,
         });
       }
 
@@ -180,8 +185,10 @@ export function createVetoServer(options = {}) {
         return sendJson(res, 200, {
           meMode: runtime.activeMode,
           chain: ME_TESTNET_CONFIG,
+          rpcUrl: runtime.rpcUrl,
           registryAddress: runtime.registryAddress,
           vaultAddress: runtime.vaultAddress,
+          explorerLinks: runtime.explorerLinks,
           contracts: {
             VetoMandateRegistry: registryArtifact
               ? { abi: registryArtifact.abi, methodIdentifiers: registryArtifact.methodIdentifiers }
@@ -197,10 +204,93 @@ export function createVetoServer(options = {}) {
         const snapshot = await runtime.executor.getSnapshot();
         return sendJson(res, 200, {
           meMode: runtime.activeMode,
+          rpcUrl: runtime.rpcUrl,
           registryAddress: runtime.registryAddress,
           vaultAddress: runtime.vaultAddress,
+          explorerLinks: runtime.explorerLinks,
           ...snapshot,
         });
+      }
+
+      const txTemplateMatch = path.match(/^\/api\/grants\/([^/]+)\/tx-template$/);
+      if (req.method === 'GET' && txTemplateMatch) {
+        const agentId = decodeURIComponent(txTemplateMatch[1]);
+        const session = runtime.executor._session(agentId);
+        const ownerOverride = url.searchParams.get('owner');
+        const mandate =
+          ownerOverride && /^0x[0-9a-f]{40}$/i.test(ownerOverride)
+            ? agentId === 'Iris'
+              ? createDefaultIrisMandate({
+                  grantId: session.mandate.grantId,
+                  owner: ownerOverride,
+                  ownerMeId: session.mandate.ownerMeId,
+                  perOrderCap: session.mandate.perOrderCap,
+                  totalBudget: session.mandate.totalBudget,
+                  toolsSha256: session.mandate.toolsSha256,
+                })
+              : createDefaultAtlasMandate({
+                  grantId: session.mandate.grantId,
+                  owner: ownerOverride,
+                  ownerMeId: session.mandate.ownerMeId,
+                  allowlistedDex: session.mandate.allowedRecipients?.[0] || DEFAULT_ALLOWLISTED_DEX,
+                  perOrderCap: session.mandate.perOrderCap,
+                  totalBudget: session.mandate.totalBudget,
+                  toolsSha256: session.mandate.toolsSha256,
+                })
+            : session.mandate;
+
+        const fallbackZero = '0x0000000000000000000000000000000000000001';
+        const signerAddr = /^0x[0-9a-f]{40}$/i.test(mandate.owner) ? mandate.owner : fallbackZero;
+        const agentAddr = url.searchParams.get('agent') || signerAddr;
+        const executorAddr = url.searchParams.get('executor') || signerAddr;
+        const capWei = (BigInt(mandate.perOrderCap) * 10n ** 18n).toString();
+        const budgetWei = (BigInt(mandate.totalBudget) * 10n ** 18n).toString();
+
+        return sendJson(res, 200, {
+          chainId: ME_TESTNET_CONFIG.evmChainId,
+          chainIdHex: '0x190',
+          rpcUrl: runtime.rpcUrl,
+          registryAddress: runtime.registryAddress,
+          vaultAddress: runtime.vaultAddress,
+          agentId: mandate.agentId,
+          grantId: mandate.grantId,
+          grantIdBytes32: mandate.grantIdBytes32,
+          owner: mandate.owner,
+          mandateHash: mandate.mandateHash,
+          registerTx: {
+            to: runtime.registryAddress,
+            data: encodeRegisterGrantCall({
+              grantId: mandate.grantId,
+              agent: agentAddr,
+              executor: executorAddr,
+              mandateHash: mandate.mandateHash,
+              perOrderCapWei: capWei,
+              totalBudgetWei: budgetWei,
+              expiresAt: mandate.expiresAt ?? 0,
+            }),
+            args: {
+              grantIdBytes32: mandate.grantIdBytes32,
+              agent: agentAddr,
+              executor: executorAddr,
+              mandateHash: mandate.mandateHash,
+              perOrderCapWei: capWei,
+              totalBudgetWei: budgetWei,
+              expiresAt: mandate.expiresAt ?? 0,
+            },
+          },
+          revokeTx: {
+            to: runtime.registryAddress,
+            data: encodeRevokeGrantCall(mandate.grantId),
+            args: { grantIdBytes32: mandate.grantIdBytes32 },
+          },
+        });
+      }
+
+      if (req.method === 'POST' && path === '/api/grants/sync-owner') {
+        const body = await readBody(req);
+        const owner = runtime.syncOwner(body.owner);
+        const snapshot = await runtime.executor.getSnapshot();
+        return sendJson(res, 200, { ok: true, owner, ...snapshot });
       }
 
       if (req.method === 'POST' && path === '/api/grants/enroll') {
@@ -219,7 +309,9 @@ export function createVetoServer(options = {}) {
       if (req.method === 'POST' && path === '/api/mode') {
         const body = await readBody(req);
         if (body.action === 'resume') {
-          const out = runtime.executor.resumeFromPause(body.actor, body.agentId);
+          const session = runtime.executor._session(body.agentId);
+          const actor = body.actor ?? session.mandate.owner;
+          const out = runtime.executor.resumeFromPause(actor, body.agentId);
           return sendJson(res, 200, { ok: true, ...out });
         }
         const out = runtime.executor.setKeyInserted(body.agentId, body.keyInserted);
@@ -259,8 +351,10 @@ export function createVetoServer(options = {}) {
       if (req.method === 'POST' && confirmMatch) {
         const body = await readBody(req);
         const orderId = decodeURIComponent(confirmMatch[1]);
+        const session = runtime.executor._session(body.agentId);
+        const actor = body.actor ?? session.mandate.owner;
         const result = await runtime.executor.confirmPendingOrder(
-          body.actor,
+          actor,
           body.agentId,
           orderId,
           Boolean(body.approved),
@@ -309,7 +403,9 @@ export function createVetoServer(options = {}) {
 if (process.argv[1] && resolve(process.argv[1]) === fileURLToPath(import.meta.url)) {
   const port = Number(process.env.PORT || 8787);
   const host = process.env.HOST || '127.0.0.1';
-  const { server, runtime } = createVetoServer(process.argv.includes('--testnet') ? { meMode: 'testnet' } : {});
+  const { server, runtime } = createVetoServer(
+    process.argv.includes('--testnet') ? { meMode: 'testnet' } : {},
+  );
   server.listen(port, host, () => {
     console.log(
       `0xVETO API listening on http://${host}:${port} (ME mode: ${runtime.activeMode}, RPC: ${runtime.rpcUrl})`,

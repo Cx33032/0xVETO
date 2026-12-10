@@ -16,8 +16,19 @@ function pad32(hexWithoutPrefix) {
   return hexWithoutPrefix.replace(/^0x/, '').toLowerCase().padStart(64, '0');
 }
 
-function encodeUint32(n) {
+function encodeUint(n) {
   return pad32(BigInt(n).toString(16));
+}
+
+function encodeAddress(addr) {
+  if (!/^0x[0-9a-fA-F]{40}$/.test(addr ?? '')) {
+    throw new Error(`Invalid EVM address: ${addr}`);
+  }
+  return pad32(addr);
+}
+
+function decodeAddressWord(wordHex) {
+  return '0x' + wordHex.slice(24).toLowerCase();
 }
 
 function decodeBoolWord(wordHex) {
@@ -39,10 +50,8 @@ export function encodeIsGrantActiveCall(grantId, expectedRevision, expectedManda
   const selectors = loadRegistrySelectors();
   const selector = selectors['isGrantActive(bytes32,uint32,bytes32)'];
   const gBytes = grantIdToBytes32(grantId);
-  const hashBytes = expectedMandateHash
-    ? pad32(expectedMandateHash)
-    : '0'.repeat(64);
-  return '0x' + selector + pad32(gBytes) + encodeUint32(expectedRevision) + hashBytes;
+  const hashBytes = expectedMandateHash ? pad32(expectedMandateHash) : '0'.repeat(64);
+  return '0x' + selector + pad32(gBytes) + encodeUint(expectedRevision) + hashBytes;
 }
 
 /**
@@ -57,6 +66,74 @@ export function decodeIsGrantActiveReturn(rawHex) {
   const offset = Number(BigInt('0x' + clean.slice(64, 128)));
   const reason = decodeAbiString(clean, offset);
   return { active, reason };
+}
+
+/**
+ * Encode `grants(bytes32 grantId)`.
+ */
+export function encodeGrantsCall(grantId) {
+  const selectors = loadRegistrySelectors();
+  const selector = selectors['grants(bytes32)'];
+  return '0x' + selector + pad32(grantIdToBytes32(grantId));
+}
+
+/**
+ * Decode 9-field struct returned by `VetoMandateRegistry.grants(bytes32)`.
+ */
+export function decodeGrantsReturn(rawHex) {
+  const clean = (rawHex ?? '').replace(/^0x/, '');
+  if (clean.length < 64 * 9) {
+    throw new Error('Unexpected ABI response length for grants');
+  }
+  const word = (idx) => clean.slice(idx * 64, (idx + 1) * 64);
+  return {
+    owner: decodeAddressWord(word(0)),
+    agent: decodeAddressWord(word(1)),
+    mandateHash: '0x' + word(2),
+    perOrderCapWei: BigInt('0x' + word(3)).toString(),
+    totalBudgetWei: BigInt('0x' + word(4)).toString(),
+    expiresAt: Number(BigInt('0x' + word(5))),
+    revision: Number(BigInt('0x' + word(6))),
+    revoked: decodeBoolWord(word(7)),
+    exists: decodeBoolWord(word(8)),
+  };
+}
+
+/**
+ * Encode `registerGrant(bytes32,address,address,bytes32,uint256,uint256,uint64)`
+ * so desktop/mobile wallets can sign directly with zero ABI drift.
+ */
+export function encodeRegisterGrantCall({
+  grantId,
+  agent,
+  executor,
+  mandateHash,
+  perOrderCapWei,
+  totalBudgetWei,
+  expiresAt = 0,
+}) {
+  const selectors = loadRegistrySelectors();
+  const selector = selectors['registerGrant(bytes32,address,address,bytes32,uint256,uint256,uint64)'];
+  return (
+    '0x' +
+    selector +
+    pad32(grantIdToBytes32(grantId)) +
+    encodeAddress(agent) +
+    encodeAddress(executor) +
+    pad32(mandateHash) +
+    encodeUint(perOrderCapWei) +
+    encodeUint(totalBudgetWei) +
+    encodeUint(expiresAt)
+  );
+}
+
+/**
+ * Encode `revokeGrant(bytes32 grantId)` for Chris's mobile one-tap VETO button.
+ */
+export function encodeRevokeGrantCall(grantId) {
+  const selectors = loadRegistrySelectors();
+  const selector = selectors['revokeGrant(bytes32)'];
+  return '0x' + selector + pad32(grantIdToBytes32(grantId));
 }
 
 /**
@@ -106,6 +183,30 @@ export class MeRpcAdapter {
   async getChainId() {
     const hex = await this.rpcCall('eth_chainId', []);
     return Number(BigInt(hex));
+  }
+
+  async getGrant(grantId) {
+    try {
+      const chainId = await this.getChainId();
+      if (chainId !== ME_TESTNET_CONFIG.evmChainId) {
+        return { ok: false, reason: 'ME_CHAIN_MISMATCH', chainId, source: 'me-testnet-rpc' };
+      }
+      const data = encodeGrantsCall(grantId);
+      const raw = await this.rpcCall('eth_call', [{ to: this.registryAddress, data }, 'latest']);
+      return {
+        ok: true,
+        source: 'me-testnet-rpc',
+        registryAddress: this.registryAddress,
+        ...decodeGrantsReturn(raw),
+      };
+    } catch (err) {
+      return {
+        ok: false,
+        reason: 'ME_NETWORK_UNAVAILABLE',
+        error: err.message,
+        source: 'me-testnet-rpc',
+      };
+    }
   }
 
   async isGrantActive(grantId, expectedRevision, expectedMandateHash) {

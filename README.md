@@ -71,6 +71,7 @@ npm run register:grant
 ## Documentation Index
 
 - **HTTP API & Frontend/OKX Handoff Contract**: [docs/API_CONTRACT.md](docs/API_CONTRACT.md)
+- **HARBOR Testnet Run Records**: [docs/RUN_RECORDS.md](docs/RUN_RECORDS.md)
 - **English Product Handbook & 4-Swimlane SOP**: [docs/PRODUCT_HANDBOOK.md](docs/PRODUCT_HANDBOOK.md)
 - **中文产品手册与设计对照**: [docs/PRODUCT_HANDBOOK_ZH.md](docs/PRODUCT_HANDBOOK_ZH.md)
 - **中文 6 人协同 Workflow（12/6–12/21）**: [docs/TEAM_WORKFLOW_ZH.md](docs/TEAM_WORKFLOW_ZH.md)

@@ -338,6 +338,11 @@ export class VetoExecutor {
       else if (s.pendingOrders.size > 0) displayStatus = 'HELD';
       else if (!s.keyInserted) displayStatus = 'PER_ORDER';
 
+      const agentIncidents = this.incidents.filter((item) => item.agentId === agentId);
+      const lastIncident = agentIncidents.length > 0 ? agentIncidents.at(-1) : null;
+      const onChainGrant =
+        typeof this.me.getGrant === 'function' ? await this.me.getGrant(m.grantId) : null;
+
       agents.push({
         agentId,
         grantId: m.grantId,
@@ -354,6 +359,8 @@ export class VetoExecutor {
         keyInserted: s.keyInserted,
         localStatus: s.status,
         meStatus: meCheck,
+        onChainGrant,
+        lastIncident,
         displayStatus,
         pendingOrders: [...s.pendingOrders.values()].map((entry) => ({
           ...entry.order,
