@@ -1,0 +1,153 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
+<title>0xVETO — Mobile Kill Switch</title>
+<style>
+:root{--bg:#080708;--card:#151416;--ink:#f6f0e6;--muted:#a8a09a;--line:#2d2a30;--red:#fa4c36;--ok:#8fc9a3;--warn:#e8a65a;--mono:"SFMono-Regular",Consolas,monospace}
+*{box-sizing:border-box}
+body{margin:0;background:var(--bg);color:var(--ink);font:15px/1.5 -apple-system,BlinkMacSystemFont,"Segoe UI",sans-serif;padding:18px 16px 40px;max-width:480px;margin-inline:auto}
+a{color:#f0b9a8}
+.top{display:flex;justify-content:space-between;align-items:center;margin-bottom:18px}
+.brand{font-weight:700;font-size:18px;display:flex;align-items:center;gap:8px}
+.dot{width:10px;height:10px;background:var(--red);transform:rotate(45deg);display:inline-block}
+.card{background:var(--card);border:1px solid var(--line);border-radius:14px;padding:18px;margin-bottom:14px}
+.pill{font:600 11px var(--mono);padding:4px 9px;border-radius:99px;border:1px solid var(--line);text-transform:uppercase}
+.pill.ok{color:var(--ok);border-color:#2c4d39}
+.pill.danger{color:#ff8a77;border-color:#69261e}
+.pill.warn{color:var(--warn);border-color:#5a411f}
+.mono{font:12px/1.5 var(--mono);color:var(--muted);word-break:break-all}
+button{width:100%;padding:13px 16px;border-radius:10px;border:1px solid var(--line);background:#201e23;color:var(--ink);font:600 14px inherit;cursor:pointer;margin-top:10px}
+button.veto{background:var(--red);border-color:var(--red);color:#fff}
+button.secondary{background:#18171b}
+button:disabled{opacity:.45;cursor:not-allowed}
+.status-box{margin-top:12px;padding:12px;border-radius:10px;background:#101012;border:1px solid var(--line);font:12.5px/1.5 var(--mono);word-break:break-all}
+</style>
+</head>
+<body>
+  <div class="top">
+    <div class="brand"><span class="dot"></span>0xVETO Mobile</div>
+    <a href="/" style="font:12px var(--mono)">Desktop Console ↗</a>
+  </div>
+
+  <div class="card">
+    <div style="display:flex;justify-content:space-between;align-items:center">
+      <strong>Owner Wallet (ME Testnet · 400)</strong>
+      <span id="net-pill" class="pill warn">Checking…</span>
+    </div>
+    <div id="wallet-addr" class="mono" style="margin-top:8px">Not connected</div>
+    <button id="btn-connect" class="secondary">Connect Wallet &amp; Switch to ME Testnet (400)</button>
+  </div>
+
+  <div id="agent-cards"></div>
+
+  <div id="tx-log" class="status-box" style="display:none"></div>
+
+<script>
+let connectedAccount = null;
+let serverState = null;
+
+function logStatus(html) {
+  const box = document.getElementById('tx-log');
+  box.style.display = 'block';
+  box.innerHTML = html;
+}
+
+async function ensureMeChain() {
+  if (!window.ethereum) throw new Error('No injected EVM wallet found (use MetaMask or ME Pass browser).');
+  const accounts = await window.ethereum.request({ method: 'eth_requestAccounts' });
+  connectedAccount = accounts[0];
+  document.getElementById('wallet-addr').textContent = connectedAccount;
+
+  try {
+    await window.ethereum.request({ method: 'wallet_switchEthereumChain', params: [{ chainId: '0x190' }] });
+  } catch (err) {
+    if (err.code === 4902) {
+      await window.ethereum.request({
+        method: 'wallet_addEthereumChain',
+        params: [{
+          chainId: '0x190',
+          chainName: 'Meta Earth Testnet',
+          rpcUrls: [serverState?.rpcUrl || 'http://118.175.0.249:8545'],
+          nativeCurrency: { name: 'MEC', symbol: 'MEC', decimals: 18 },
+          blockExplorerUrls: ['https://www.explorer-testnet.me/'],
+        }],
+      });
+    } else {
+      throw err;
+    }
+  }
+  await fetch('/api/grants/sync-owner', {
+    method: 'POST',
+    headers: { 'Content-Type': 'application/json' },
+    body: JSON.stringify({ owner: connectedAccount }),
+  });
+  logStatus(`Wallet connected: ${connectedAccount}<br>Synced owner mandateHash with local executor.`);
+  await loadState();
+}
+
+async function signTemplateTx(agentId, kind) {
+  const state = serverState;
+  if (state.meMode === 'mock' && kind === 'revoke') {
+    const a = state.agents.find((x) => x.agentId === agentId);
+    const res = await fetch('/api/me/revoke', {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({ actor: a.owner, grantId: a.grantId }),
+    }).then((r) => r.json());
+    logStatus(`Mock revocation confirmed for <strong>${agentId}</strong>.<br>tx: ${res.txHash}`);
+    await loadState();
+    return;
+  }
+
+  if (!connectedAccount) await ensureMeChain();
+  const tpl = await fetch(`/api/grants/${encodeURIComponent(agentId)}/tx-template?owner=${encodeURIComponent(connectedAccount)}`).then((r) => r.json());
+  const tx = kind === 'register' ? tpl.registerTx : tpl.revokeTx;
+  if (!tx?.to) throw new Error('Registry address missing. Start server with `npm run server:testnet`.');
+
+  logStatus(`Waiting for wallet signature (${kind} ${agentId})…`);
+  const txHash = await window.ethereum.request({
+    method: 'eth_sendTransaction',
+    params: [{ from: connectedAccount, to: tx.to, data: tx.data }],
+  });
+  const explorer = `https://www.explorer-testnet.me/tx/${txHash}`;
+  logStatus(`Submitted to ME Testnet (Pending confirmation):<br><a href="${explorer}" target="_blank">${txHash}</a><br>Click Refresh after block confirmation (~3s).`);
+  setTimeout(loadState, 3500);
+}
+
+async function loadState() {
+  serverState = await fetch('/api/state').then((r) => r.json());
+  const pill = document.getElementById('net-pill');
+  pill.textContent = serverState.meMode === 'testnet' ? 'ME TESTNET · 400' : 'MOCK MODE';
+  pill.className = 'pill ' + (serverState.meMode === 'testnet' ? 'ok' : 'warn');
+
+  const wrap = document.getElementById('agent-cards');
+  wrap.innerHTML = serverState.agents.map((a) => {
+    const isRevoked = a.displayStatus === 'REVOKED';
+    const needsReg = serverState.meMode === 'testnet' && a.meStatus.reason === 'GRANT_NOT_FOUND';
+    return `
+      <div class="card">
+        <div style="display:flex;justify-content:space-between;align-items:center">
+          <strong style="font-size:17px">${a.agentId}</strong>
+          <span class="pill ${a.displayStatus === 'ACTIVE' ? 'ok' : isRevoked ? 'danger' : 'warn'}">${a.displayStatus}</span>
+        </div>
+        <div class="mono" style="margin-top:8px">
+          Grant: ${a.grantId}<br>
+          Cap: ${a.perOrderCap} USDT · Remaining: ${a.remainingBudget}/${a.totalBudget} USDT<br>
+          ME Registry: ${a.meStatus.reason}<br>
+          Impact: Revoking stops new orders &amp; VetoVault spends for <strong>${a.agentId}</strong> only. Peer agents keep running.
+        </div>
+        ${needsReg ? `<button class="secondary" onclick="signTemplateTx('${a.agentId}','register').catch(e=>logStatus(e.message))">Register ${a.agentId} Grant on ME Testnet</button>` : ''}
+        <button class="veto" ${isRevoked ? 'disabled' : ''} onclick="signTemplateTx('${a.agentId}','revoke').catch(e=>logStatus(e.message))">
+          ${isRevoked ? `${a.agentId} Revoked` : `VETO · Revoke ${a.agentId}`}
+        </button>
+      </div>`;
+  }).join('');
+}
+
+document.getElementById('btn-connect').onclick = () => ensureMeChain().catch((e) => logStatus('Error: ' + e.message));
+loadState();
+</script>
+</body>
+</html>

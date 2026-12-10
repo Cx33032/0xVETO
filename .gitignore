@@ -6,5 +6,6 @@ out/
 cache/
 broadcast/
 deployments/me-testnet.json
+logs/
 *.log
 .DS_Store

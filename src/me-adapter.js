@@ -134,6 +134,47 @@ export class MeNetworkAdapter {
     return { balance: this.vaultBalances.get(grantId) };
   }
 
+  getVaultState(grantId, recipient = null) {
+    if (!this.available) return { ok: false, reason: 'ME_NETWORK_UNAVAILABLE', source: 'local-mock' };
+    const bal = this.vaultBalances.get(grantId) ?? 0;
+    const spent = this.vaultSpent.get(grantId) ?? 0;
+    const allowed = recipient ? Boolean(this.vaultAllowlist.get(grantId)?.has(recipient)) : null;
+    return {
+      ok: true,
+      source: 'local-mock',
+      balance: bal,
+      spent,
+      recipientAllowed: allowed,
+    };
+  }
+
+  simulateVaultSpend({ caller, grantId, expectedRevision, orderId, recipient, amount }) {
+    try {
+      if (!this.available) throw new Error('ME_NETWORK_UNAVAILABLE');
+      const g = this.grants.get(grantId);
+      if (!g) throw new Error('Grant not found');
+      if (g.revoked) throw new Error('Grant revoked');
+      if (g.expiresAt !== 0 && this.now() > g.expiresAt) throw new Error('Grant expired');
+      if (g.revision !== expectedRevision) throw new Error('Stale or forged revision');
+      if (caller !== g.agentId && caller !== g.owner) throw new Error('Unauthorized caller');
+      if (!this.vaultAllowlist.get(grantId)?.has(recipient)) throw new Error('Recipient not allowlisted');
+      if (this.vaultConsumedOrders.get(grantId)?.has(orderId)) throw new Error('Duplicate order');
+      const bal = this.vaultBalances.get(grantId) ?? 0;
+      const spent = this.vaultSpent.get(grantId) ?? 0;
+      if (amount <= 0 || bal < amount) throw new Error('Insufficient vault balance');
+      if (spent + amount > g.totalBudget) throw new Error('Exceeds cumulative budget');
+      if (amount > g.perOrderCap) {
+        const ex = this.vaultExceptions.get(grantId)?.get(orderId);
+        if (!ex || ex.expectedRevision !== expectedRevision || ex.recipient !== recipient || ex.amount !== amount) {
+          throw new Error('Exceeds per-order cap without exception');
+        }
+      }
+      return { ok: true, wouldRevert: false, reason: 'OK', source: 'local-mock' };
+    } catch (err) {
+      return { ok: false, wouldRevert: true, reason: err.message, source: 'local-mock' };
+    }
+  }
+
   vaultApproveException(actor, grantId, expectedRevision, orderId, recipient, amount) {
     const g = this.grants.get(grantId);
     if (!g || g.revoked) throw new Error('Grant inactive');

@@ -6,9 +6,10 @@ import { ME_TESTNET_CONFIG, MeNetworkAdapter } from './me-adapter.js';
 
 const __dirname = dirname(fileURLToPath(import.meta.url));
 const REGISTRY_ABI_PATH = resolve(__dirname, '..', 'abi', 'VetoMandateRegistry.json');
+const VAULT_ABI_PATH = resolve(__dirname, '..', 'abi', 'VetoVault.json');
 
-function loadRegistrySelectors() {
-  const raw = JSON.parse(readFileSync(REGISTRY_ABI_PATH, 'utf8'));
+function loadSelectors(path) {
+  const raw = JSON.parse(readFileSync(path, 'utf8'));
   return raw.methodIdentifiers;
 }
 
@@ -18,6 +19,10 @@ function pad32(hexWithoutPrefix) {
 
 function encodeUint(n) {
   return pad32(BigInt(n).toString(16));
+}
+
+function encodeBool(flag) {
+  return pad32(flag ? '1' : '0');
 }
 
 function encodeAddress(addr) {
@@ -35,6 +40,12 @@ function decodeBoolWord(wordHex) {
   return BigInt('0x' + wordHex) !== 0n;
 }
 
+function decodeUintWord(wordHex) {
+  const clean = (wordHex ?? '').replace(/^0x/, '');
+  if (!clean) return '0';
+  return BigInt('0x' + clean.slice(0, 64)).toString();
+}
+
 function decodeAbiString(dataHex, offsetBytes) {
   const startChar = offsetBytes * 2;
   if (startChar + 64 > dataHex.length) return '';
@@ -44,10 +55,23 @@ function decodeAbiString(dataHex, offsetBytes) {
 }
 
 /**
+ * Decode standard Solidity Error(string) revert data (0x08c379a0...).
+ */
+export function decodeRevertData(rawHex) {
+  const clean = (rawHex ?? '').replace(/^0x/, '');
+  if (!clean.startsWith('08c379a0') || clean.length < 8 + 128) {
+    return null;
+  }
+  const body = clean.slice(8);
+  const offset = Number(BigInt('0x' + body.slice(0, 64)));
+  return decodeAbiString(body, offset) || null;
+}
+
+/**
  * Encode `isGrantActive(bytes32 grantId, uint32 expectedRevision, bytes32 expectedMandateHash)`.
  */
 export function encodeIsGrantActiveCall(grantId, expectedRevision, expectedMandateHash) {
-  const selectors = loadRegistrySelectors();
+  const selectors = loadSelectors(REGISTRY_ABI_PATH);
   const selector = selectors['isGrantActive(bytes32,uint32,bytes32)'];
   const gBytes = grantIdToBytes32(grantId);
   const hashBytes = expectedMandateHash ? pad32(expectedMandateHash) : '0'.repeat(64);
@@ -72,7 +96,7 @@ export function decodeIsGrantActiveReturn(rawHex) {
  * Encode `grants(bytes32 grantId)`.
  */
 export function encodeGrantsCall(grantId) {
-  const selectors = loadRegistrySelectors();
+  const selectors = loadSelectors(REGISTRY_ABI_PATH);
   const selector = selectors['grants(bytes32)'];
   return '0x' + selector + pad32(grantIdToBytes32(grantId));
 }
@@ -100,8 +124,7 @@ export function decodeGrantsReturn(rawHex) {
 }
 
 /**
- * Encode `registerGrant(bytes32,address,address,bytes32,uint256,uint256,uint64)`
- * so desktop/mobile wallets can sign directly with zero ABI drift.
+ * Encode `registerGrant(bytes32,address,address,bytes32,uint256,uint256,uint64)`.
  */
 export function encodeRegisterGrantCall({
   grantId,
@@ -112,7 +135,7 @@ export function encodeRegisterGrantCall({
   totalBudgetWei,
   expiresAt = 0,
 }) {
-  const selectors = loadRegistrySelectors();
+  const selectors = loadSelectors(REGISTRY_ABI_PATH);
   const selector = selectors['registerGrant(bytes32,address,address,bytes32,uint256,uint256,uint64)'];
   return (
     '0x' +
@@ -128,17 +151,75 @@ export function encodeRegisterGrantCall({
 }
 
 /**
- * Encode `revokeGrant(bytes32 grantId)` for Chris's mobile one-tap VETO button.
+ * Encode `revokeGrant(bytes32 grantId)`.
  */
 export function encodeRevokeGrantCall(grantId) {
-  const selectors = loadRegistrySelectors();
+  const selectors = loadSelectors(REGISTRY_ABI_PATH);
   const selector = selectors['revokeGrant(bytes32)'];
   return '0x' + selector + pad32(grantIdToBytes32(grantId));
 }
 
 /**
- * Zero-dependency ME Testnet JSON-RPC reader adapter for VetoMandateRegistry.
- * Performs fail-closed `eth_call` checks against Chain ID 400 before every trade.
+ * Encode VetoVault read/write calldata using compiler-verified selectors from abi/VetoVault.json.
+ */
+export function encodeVaultBalancesCall(grantId) {
+  const selectors = loadSelectors(VAULT_ABI_PATH);
+  return '0x' + selectors['balances(bytes32)'] + pad32(grantIdToBytes32(grantId));
+}
+
+export function encodeVaultSpentCall(grantId) {
+  const selectors = loadSelectors(VAULT_ABI_PATH);
+  return '0x' + selectors['spent(bytes32)'] + pad32(grantIdToBytes32(grantId));
+}
+
+export function encodeVaultAllowedRecipientCall(grantId, recipient) {
+  const selectors = loadSelectors(VAULT_ABI_PATH);
+  return (
+    '0x' +
+    selectors['allowedRecipients(bytes32,address)'] +
+    pad32(grantIdToBytes32(grantId)) +
+    encodeAddress(recipient)
+  );
+}
+
+export function encodeVaultDepositCall(grantId) {
+  const selectors = loadSelectors(VAULT_ABI_PATH);
+  return '0x' + selectors['depositForGrant(bytes32)'] + pad32(grantIdToBytes32(grantId));
+}
+
+export function encodeVaultSetRecipientCall(grantId, recipient, allowed) {
+  const selectors = loadSelectors(VAULT_ABI_PATH);
+  return (
+    '0x' +
+    selectors['setAllowedRecipient(bytes32,address,bool)'] +
+    pad32(grantIdToBytes32(grantId)) +
+    encodeAddress(recipient) +
+    encodeBool(allowed)
+  );
+}
+
+export function encodeVaultExecuteSpendCall({
+  grantId,
+  expectedRevision,
+  orderId,
+  recipient,
+  amountWei,
+}) {
+  const selectors = loadSelectors(VAULT_ABI_PATH);
+  return (
+    '0x' +
+    selectors['executeSpend(bytes32,uint32,bytes32,address,uint256)'] +
+    pad32(grantIdToBytes32(grantId)) +
+    encodeUint(expectedRevision) +
+    pad32(grantIdToBytes32(orderId)) +
+    encodeAddress(recipient) +
+    encodeUint(amountWei)
+  );
+}
+
+/**
+ * Zero-dependency ME Testnet JSON-RPC reader + eth_call simulator for
+ * VetoMandateRegistry and VetoVault on Chain ID 400.
  */
 export class MeRpcAdapter {
   constructor({
@@ -172,7 +253,9 @@ export class MeRpcAdapter {
       if (!res.ok) throw new Error(`RPC HTTP ${res.status}`);
       const payload = await res.json();
       if (payload.error) {
-        throw new Error(payload.error.message || 'RPC error');
+        const err = new Error(payload.error.message || 'RPC error');
+        err.data = payload.error.data ?? null;
+        throw err;
       }
       return payload.result;
     } finally {
@@ -204,6 +287,81 @@ export class MeRpcAdapter {
         ok: false,
         reason: 'ME_NETWORK_UNAVAILABLE',
         error: err.message,
+        source: 'me-testnet-rpc',
+      };
+    }
+  }
+
+  async getVaultState(grantId, recipient = null) {
+    if (!this.vaultAddress) {
+      return { ok: false, reason: 'VAULT_NOT_CONFIGURED', source: 'me-testnet-rpc' };
+    }
+    try {
+      const chainId = await this.getChainId();
+      if (chainId !== ME_TESTNET_CONFIG.evmChainId) {
+        return { ok: false, reason: 'ME_CHAIN_MISMATCH', chainId, source: 'me-testnet-rpc' };
+      }
+      const calls = [
+        this.rpcCall('eth_call', [{ to: this.vaultAddress, data: encodeVaultBalancesCall(grantId) }, 'latest']),
+        this.rpcCall('eth_call', [{ to: this.vaultAddress, data: encodeVaultSpentCall(grantId) }, 'latest']),
+      ];
+      const checkRecipient = recipient && /^0x[0-9a-fA-F]{40}$/.test(recipient);
+      if (checkRecipient) {
+        calls.push(
+          this.rpcCall('eth_call', [
+            { to: this.vaultAddress, data: encodeVaultAllowedRecipientCall(grantId, recipient) },
+            'latest',
+          ]),
+        );
+      }
+      const [balRaw, spentRaw, allowRaw] = await Promise.all(calls);
+      return {
+        ok: true,
+        source: 'me-testnet-rpc',
+        vaultAddress: this.vaultAddress,
+        balanceWei: decodeUintWord(balRaw),
+        spentWei: decodeUintWord(spentRaw),
+        recipientAllowed: checkRecipient ? decodeBoolWord(allowRaw.replace(/^0x/, '').slice(0, 64)) : null,
+      };
+    } catch (err) {
+      return {
+        ok: false,
+        reason: 'ME_NETWORK_UNAVAILABLE',
+        error: err.message,
+        source: 'me-testnet-rpc',
+      };
+    }
+  }
+
+  /**
+   * Pre-signature `eth_call` simulation of `VetoVault.executeSpend(...)` on ME Testnet.
+   */
+  async simulateVaultSpend({ from, grantId, expectedRevision, orderId, recipient, amountWei }) {
+    if (!this.vaultAddress) {
+      return { ok: false, wouldRevert: true, reason: 'VAULT_NOT_CONFIGURED', source: 'me-testnet-rpc' };
+    }
+    try {
+      const chainId = await this.getChainId();
+      if (chainId !== ME_TESTNET_CONFIG.evmChainId) {
+        return { ok: false, wouldRevert: true, reason: 'ME_CHAIN_MISMATCH', chainId, source: 'me-testnet-rpc' };
+      }
+      const data = encodeVaultExecuteSpendCall({
+        grantId,
+        expectedRevision,
+        orderId,
+        recipient,
+        amountWei,
+      });
+      const callObj = { to: this.vaultAddress, data };
+      if (from && /^0x[0-9a-fA-F]{40}$/.test(from)) callObj.from = from;
+      await this.rpcCall('eth_call', [callObj, 'latest']);
+      return { ok: true, wouldRevert: false, reason: 'OK', source: 'me-testnet-rpc' };
+    } catch (err) {
+      const revertReason = decodeRevertData(err.data) || err.message;
+      return {
+        ok: false,
+        wouldRevert: true,
+        reason: revertReason,
         source: 'me-testnet-rpc',
       };
     }

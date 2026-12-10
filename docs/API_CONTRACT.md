@@ -2,6 +2,8 @@
 
 Default local server:
 - Offline mock mode: `npm run server` → **`http://127.0.0.1:8787`**
+  - Live Web Operator Console: **`http://127.0.0.1:8787/`**
+  - Mobile Second-Device VETO Page (MetaMask / EIP-1193 + Mock): **`http://127.0.0.1:8787/mobile`**
 - Live ME Testnet mode: `npm run server:testnet` → **`http://127.0.0.1:8787`** (reads `deployments/me-testnet.json` or falls back to `deployments/harbor-public.json`; CORS `*` enabled).
 - Runnable stdio MCP Guard server: `npm run mcp:guard` (or `npm run mcp:guard:testnet`).
 
@@ -103,6 +105,13 @@ Returns `200 { ok: true, toolsSha256 }` or `409 { ok: false, code: "TOOLS_CHANGE
 ### `POST /api/me/revoke`
 - In `mock` mode: `{ "actor": "0xChrisPhoneOwner", "grantId": "grant-atlas-01" }` marks the simulated grant revoked.
 - In `testnet` mode: after Chris's Mobile Web UI sends the real wallet transaction `VetoMandateRegistry.revokeGrant(grantIdBytes32)` on Chain ID `400`, calling `POST /api/me/revoke` or `GET /api/state` immediately reflects `displayStatus: "REVOKED"` from live ME RPC.
+
+### `GET /api/vault/:agentId` & `POST /api/vault/:agentId/simulate` (Harry `VetoVault` Verification)
+- `GET /api/vault/Atlas`: reads `balances(grantId)`, `spent(grantId)`, and `allowedRecipients(grantId, recipient)` directly from `VetoVault` on ME Testnet (or local mock).
+- `POST /api/vault/Atlas/simulate`: pre-flight `eth_call` simulation of `VetoVault.executeSpend(...)`, decoding Solidity revert reasons (e.g. `Grant revoked`, `Exceeds per-order cap without exception`) without spending gas.
+
+### `GET /api/audit/export`
+Exports a structured JSON evidence snapshot (`exportedAt`, `chain`, `registryAddress`, `vaultAddress`, `explorerLinks`, `agents`, `submissions`, `incidents`) for HARBOR submission and demo video logs. Set `VETO_AUDIT_LOG=logs/audit.jsonl` to append every order evaluation to disk.
 
 ### `POST /api/reset`
 Resets the local simulation state to the initial `Atlas` (`500 cap / 2000 budget`) + `Iris` (`700 cap / 2000 budget`) snapshot.

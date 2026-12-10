@@ -44,8 +44,12 @@ npm start
 # 2. Run automated unit & HTTP API tests
 npm test
 
-# 3. Start local HTTP API server for the Desktop Console & OKX integration (http://127.0.0.1:8787)
+# 3. Start local HTTP API + live Web Operator Console (http://127.0.0.1:8787/) & Mobile VETO (/mobile)
 npm run server
+
+# 4. Run the Utility vs. Security evaluation benchmark & three-way handoff check
+npm run eval
+npm run verify:handoff
 ```
 
 ### Smart Contract Build, Tests & ME Testnet Deployment (Foundry)
@@ -72,6 +76,7 @@ npm run register:grant
 
 - **HTTP API & Frontend/OKX Handoff Contract**: [docs/API_CONTRACT.md](docs/API_CONTRACT.md)
 - **HARBOR Testnet Run Records**: [docs/RUN_RECORDS.md](docs/RUN_RECORDS.md)
+- **Utility vs. Security Evaluation Report**: [docs/EVALUATION_REPORT.md](docs/EVALUATION_REPORT.md)
 - **English Product Handbook & 4-Swimlane SOP**: [docs/PRODUCT_HANDBOOK.md](docs/PRODUCT_HANDBOOK.md)
 - **中文产品手册与设计对照**: [docs/PRODUCT_HANDBOOK_ZH.md](docs/PRODUCT_HANDBOOK_ZH.md)
 - **中文 6 人协同 Workflow（12/6–12/21）**: [docs/TEAM_WORKFLOW_ZH.md](docs/TEAM_WORKFLOW_ZH.md)

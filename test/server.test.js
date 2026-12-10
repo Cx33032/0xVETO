@@ -4,10 +4,13 @@ import { createVetoServer, DEFAULT_OKX_MCP_TOOLS } from '../src/server.js';
 import {
   decodeGrantsReturn,
   decodeIsGrantActiveReturn,
+  decodeRevertData,
   encodeGrantsCall,
   encodeIsGrantActiveCall,
   encodeRegisterGrantCall,
   encodeRevokeGrantCall,
+  encodeVaultBalancesCall,
+  encodeVaultExecuteSpendCall,
   MeRpcAdapter,
 } from '../src/me-rpc-adapter.js';
 import { computeMandateHash } from '../src/mandate.js';
@@ -270,6 +273,48 @@ test('tx-template, sync-owner, grants ABI decoding, and loopback desktop confirm
     assert.equal(decodedGrant.revision, 1);
     assert.equal(decodedGrant.revoked, false);
     assert.equal(decodedGrant.exists, true);
+
+    // Web Console, Mobile VETO page, Vault state/simulation, and audit export
+    const consoleHtml = await fetch(`${base}/`).then((r) => r.text());
+    assert.match(consoleHtml, /0xVETO — Live Operator Console/);
+
+    const mobileHtml = await fetch(`${base}/mobile`).then((r) => r.text());
+    assert.match(mobileHtml, /0xVETO — Mobile Kill Switch/);
+
+    const vaultState = await fetch(`${base}/api/vault/Atlas`).then((r) => r.json());
+    assert.equal(vaultState.ok, true);
+    assert.equal(vaultState.balance, 1500);
+
+    const vaultSim = await fetch(`${base}/api/vault/Atlas/simulate`, {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({ orderId: 'sim-vault-100', amount: 100 }),
+    }).then((r) => r.json());
+    assert.equal(vaultSim.wouldRevert, false);
+
+    const audit = await fetch(`${base}/api/audit/export`).then((r) => r.json());
+    assert.equal(Boolean(audit.exportedAt), true);
+    assert.equal(audit.agents.length, 2);
+
+    // VetoVault ABI selector and Solidity Error(string) revert decoder check
+    assert.equal(encodeVaultBalancesCall('grant-atlas-01').startsWith('0x8909aa3f'), true);
+    assert.equal(
+      encodeVaultExecuteSpendCall({
+        grantId: 'grant-atlas-01',
+        expectedRevision: 1,
+        orderId: 'ord-1',
+        recipient: realOwner,
+        amountWei: '100',
+      }).startsWith('0xbf67874f'),
+      true,
+    );
+    const revertMsg = Buffer.from('Grant revoked', 'utf8');
+    const revertHex =
+      '0x08c379a0' +
+      '20'.padStart(64, '0') +
+      revertMsg.length.toString(16).padStart(64, '0') +
+      revertMsg.toString('hex').padEnd(64, '0');
+    assert.equal(decodeRevertData(revertHex), 'Grant revoked');
   } finally {
     await new Promise((resolve) => server.close(resolve));
   }

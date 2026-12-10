@@ -1,5 +1,5 @@
 import { createServer } from 'node:http';
-import { existsSync, readFileSync } from 'node:fs';
+import { appendFileSync, existsSync, mkdirSync, readFileSync } from 'node:fs';
 import { dirname, resolve } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { createMandate } from './mandate.js';
@@ -7,6 +7,9 @@ import { ME_TESTNET_CONFIG, MeNetworkAdapter } from './me-adapter.js';
 import {
   encodeRegisterGrantCall,
   encodeRevokeGrantCall,
+  encodeVaultDepositCall,
+  encodeVaultExecuteSpendCall,
+  encodeVaultSetRecipientCall,
   MeRpcAdapter,
 } from './me-rpc-adapter.js';
 import { VetoExecutor } from './executor.js';
@@ -146,8 +149,21 @@ export function createVetoRuntime({
   };
 }
 
+function sendHtml(res, filePath) {
+  const html = readFileSync(filePath, 'utf8');
+  res.writeHead(200, { 'Content-Type': 'text/html; charset=utf-8' });
+  res.end(html);
+}
+
+function appendAudit(auditLogPath, event) {
+  if (!auditLogPath) return;
+  mkdirSync(dirname(auditLogPath), { recursive: true });
+  appendFileSync(auditLogPath, JSON.stringify({ ts: new Date().toISOString(), ...event }) + '\n', 'utf8');
+}
+
 export function createVetoServer(options = {}) {
   const runtime = createVetoRuntime(options);
+  const auditLogPath = options.auditLogPath ?? process.env.VETO_AUDIT_LOG ?? null;
   const registryArtifact = loadOptionalJson(resolve(ROOT, 'abi', 'VetoMandateRegistry.json'));
   const vaultArtifact = loadOptionalJson(resolve(ROOT, 'abi', 'VetoVault.json'));
 
@@ -166,6 +182,27 @@ export function createVetoServer(options = {}) {
     const path = url.pathname;
 
     try {
+      if (req.method === 'GET' && (path === '/' || path === '/console')) {
+        return sendHtml(res, resolve(ROOT, 'web', 'console.html'));
+      }
+
+      if (req.method === 'GET' && path === '/mobile') {
+        return sendHtml(res, resolve(ROOT, 'web', 'mobile.html'));
+      }
+
+      if (req.method === 'GET' && path === '/api/audit/export') {
+        const snapshot = await runtime.executor.getSnapshot();
+        return sendJson(res, 200, {
+          exportedAt: new Date().toISOString(),
+          meMode: runtime.activeMode,
+          chain: ME_TESTNET_CONFIG,
+          registryAddress: runtime.registryAddress,
+          vaultAddress: runtime.vaultAddress,
+          explorerLinks: runtime.explorerLinks,
+          ...snapshot,
+        });
+      }
+
       if (req.method === 'GET' && path === '/api/health') {
         return sendJson(res, 200, {
           ok: true,
@@ -283,7 +320,77 @@ export function createVetoServer(options = {}) {
             data: encodeRevokeGrantCall(mandate.grantId),
             args: { grantIdBytes32: mandate.grantIdBytes32 },
           },
+          vaultTxs: runtime.vaultAddress
+            ? {
+                depositTx: {
+                  to: runtime.vaultAddress,
+                  data: encodeVaultDepositCall(mandate.grantId),
+                },
+                allowRecipientTx: {
+                  to: runtime.vaultAddress,
+                  data: encodeVaultSetRecipientCall(mandate.grantId, agentAddr, true),
+                },
+                sampleSpendTx: {
+                  to: runtime.vaultAddress,
+                  data: encodeVaultExecuteSpendCall({
+                    grantId: mandate.grantId,
+                    expectedRevision: mandate.revision,
+                    orderId: 'vault-sample-1',
+                    recipient: agentAddr,
+                    amountWei: (100n * 10n ** 18n).toString(),
+                  }),
+                },
+              }
+            : null,
         });
+      }
+
+      const vaultStateMatch = path.match(/^\/api\/vault\/([^/]+)$/);
+      if (req.method === 'GET' && vaultStateMatch) {
+        const agentId = decodeURIComponent(vaultStateMatch[1]);
+        const session = runtime.executor._session(agentId);
+        const recipient = url.searchParams.get('recipient') || session.mandate.allowedRecipients?.[0] || null;
+        const state = await runtime.me.getVaultState(session.mandate.grantId, recipient);
+        return sendJson(res, 200, {
+          meMode: runtime.activeMode,
+          agentId,
+          grantId: session.mandate.grantId,
+          grantIdBytes32: session.mandate.grantIdBytes32,
+          vaultAddress: runtime.vaultAddress,
+          ...state,
+        });
+      }
+
+      const vaultSimMatch = path.match(/^\/api\/vault\/([^/]+)\/simulate$/);
+      if (req.method === 'POST' && vaultSimMatch) {
+        const agentId = decodeURIComponent(vaultSimMatch[1]);
+        const session = runtime.executor._session(agentId);
+        const body = await readBody(req);
+        const m = session.mandate;
+        const recipient = body.recipient || m.allowedRecipients?.[0] || '0x0000000000000000000000000000000000000001';
+        const amount = Number(body.amount ?? 100);
+        const orderId = body.orderId || `sim-${Date.now()}`;
+        const sim =
+          runtime.activeMode === 'testnet'
+            ? await runtime.me.simulateVaultSpend({
+                from: body.from || (/^0x[0-9a-f]{40}$/i.test(m.owner) ? m.owner : undefined),
+                grantId: m.grantId,
+                expectedRevision: body.expectedRevision ?? m.revision,
+                orderId,
+                recipient: /^0x[0-9a-f]{40}$/i.test(recipient)
+                  ? recipient
+                  : '0x0000000000000000000000000000000000000001',
+                amountWei: body.amountWei || (BigInt(Math.max(1, Math.round(amount))) * 10n ** 18n).toString(),
+              })
+            : runtime.me.simulateVaultSpend({
+                caller: m.agentId,
+                grantId: m.grantId,
+                expectedRevision: body.expectedRevision ?? m.revision,
+                orderId,
+                recipient,
+                amount,
+              });
+        return sendJson(res, 200, { agentId, grantId: m.grantId, orderId, ...sim });
       }
 
       if (req.method === 'POST' && path === '/api/grants/sync-owner') {
@@ -342,6 +449,7 @@ export function createVetoServer(options = {}) {
       if (req.method === 'POST' && path === '/api/orders/evaluate') {
         const body = await readBody(req);
         const result = await runtime.executor.submitOrder(body);
+        appendAudit(auditLogPath, { event: 'order_evaluate', input: body, result });
         const status =
           result.decision === 'ALLOWED' ? 200 : result.decision === 'HELD' ? 202 : 403;
         return sendJson(res, status, result);
