@@ -32,21 +32,80 @@ function loadOptionalJson(path) {
   return JSON.parse(readFileSync(path, 'utf8'));
 }
 
+const MAX_BODY_BYTES = 1024 * 1024;
+const LOOPBACK_HOSTS = new Set(['localhost', '127.0.0.1', '[::1]']);
+const EXTRA_ALLOWED_ORIGINS = new Set(
+  (process.env.VETO_ALLOWED_ORIGINS || '')
+    .split(',')
+    .map((o) => o.trim())
+    .filter(Boolean),
+);
+
+class HttpError extends Error {
+  constructor(status, message) {
+    super(message);
+    this.status = status;
+  }
+}
+
+/**
+ * Browser-origin gate for the local signer API. Requests without an Origin
+ * header (curl, Node scripts, the MCP guard, the OKX adapter) are unaffected.
+ * A browser page may call the API only if it is served from this server itself
+ * (when addressed by loopback or IP literal, which also defeats DNS rebinding),
+ * from a loopback dev server, from the Tauri shell, or from VETO_ALLOWED_ORIGINS.
+ * Previously `Access-Control-Allow-Origin: *` let any website the operator
+ * visited confirm held orders, flip keys, or reset state with a cross-site POST.
+ */
+function isAllowedOrigin(origin, hostHeader) {
+  if (!origin) return true;
+  if (EXTRA_ALLOWED_ORIGINS.has(origin)) return true;
+  if (origin === 'tauri://localhost' || origin === 'http://tauri.localhost') return true;
+  let parsed;
+  try {
+    parsed = new URL(origin);
+  } catch {
+    return false;
+  }
+  if (parsed.protocol !== 'http:' && parsed.protocol !== 'https:') return false;
+  if (LOOPBACK_HOSTS.has(parsed.hostname)) return true;
+  const isIpLiteral = /^\d{1,3}(\.\d{1,3}){3}$/.test(parsed.hostname) || parsed.hostname.startsWith('[');
+  return isIpLiteral && parsed.host === hostHeader;
+}
+
+function corsHeaders(req) {
+  const origin = req.headers.origin;
+  if (!origin || !isAllowedOrigin(origin, req.headers.host)) return {};
+  return {
+    'Access-Control-Allow-Origin': origin,
+    'Access-Control-Allow-Methods': 'GET, POST, OPTIONS',
+    'Access-Control-Allow-Headers': 'Content-Type, Authorization',
+    Vary: 'Origin',
+  };
+}
+
 function sendJson(res, status, payload) {
   res.writeHead(status, {
     'Content-Type': 'application/json; charset=utf-8',
-    'Access-Control-Allow-Origin': '*',
-    'Access-Control-Allow-Methods': 'GET, POST, OPTIONS',
-    'Access-Control-Allow-Headers': 'Content-Type, Authorization',
+    ...corsHeaders(res.req),
   });
   res.end(JSON.stringify(payload, null, 2));
 }
 
 async function readBody(req) {
   const chunks = [];
-  for await (const chunk of req) chunks.push(chunk);
+  let size = 0;
+  for await (const chunk of req) {
+    size += chunk.length;
+    if (size > MAX_BODY_BYTES) throw new HttpError(413, 'Request body too large');
+    chunks.push(chunk);
+  }
   if (chunks.length === 0) return {};
-  return JSON.parse(Buffer.concat(chunks).toString('utf8'));
+  try {
+    return JSON.parse(Buffer.concat(chunks).toString('utf8'));
+  } catch {
+    throw new HttpError(400, 'Request body must be valid JSON');
+  }
 }
 
 function explorerLinksFor(deployment, registryAddress, vaultAddress) {
@@ -151,7 +210,11 @@ export function createVetoRuntime({
 
 function sendHtml(res, filePath) {
   const html = readFileSync(filePath, 'utf8');
-  res.writeHead(200, { 'Content-Type': 'text/html; charset=utf-8' });
+  res.writeHead(200, {
+    'Content-Type': 'text/html; charset=utf-8',
+    'X-Content-Type-Options': 'nosniff',
+    'X-Frame-Options': 'DENY',
+  });
   res.end(html);
 }
 
@@ -168,12 +231,12 @@ export function createVetoServer(options = {}) {
   const vaultArtifact = loadOptionalJson(resolve(ROOT, 'abi', 'VetoVault.json'));
 
   const server = createServer(async (req, res) => {
+    if (!isAllowedOrigin(req.headers.origin, req.headers.host)) {
+      return sendJson(res, 403, { error: 'Origin not allowed', origin: req.headers.origin });
+    }
+
     if (req.method === 'OPTIONS') {
-      res.writeHead(204, {
-        'Access-Control-Allow-Origin': '*',
-        'Access-Control-Allow-Methods': 'GET, POST, OPTIONS',
-        'Access-Control-Allow-Headers': 'Content-Type, Authorization',
-      });
+      res.writeHead(204, corsHeaders(req));
       res.end();
       return;
     }
@@ -501,7 +564,8 @@ export function createVetoServer(options = {}) {
 
       return sendJson(res, 404, { error: 'Not found', path });
     } catch (err) {
-      return sendJson(res, 400, { error: err.message });
+      if (err.status === 413) res.setHeader('Connection', 'close');
+      return sendJson(res, err.status ?? 400, { error: err.message });
     }
   });
 

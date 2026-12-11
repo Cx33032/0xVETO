@@ -48,6 +48,9 @@ button:disabled{opacity:.45;cursor:not-allowed}
 let connectedAccount = null;
 let serverState = null;
 
+const ESC = { '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' };
+const esc = (v) => String(v ?? '').replace(/[&<>"']/g, (c) => ESC[c]);
+
 function logStatus(html) {
   const box = document.getElementById('tx-log');
   box.style.display = 'block';
@@ -78,12 +81,13 @@ async function ensureMeChain() {
       throw err;
     }
   }
-  await fetch('/api/grants/sync-owner', {
+  const sync = await fetch('/api/grants/sync-owner', {
     method: 'POST',
     headers: { 'Content-Type': 'application/json' },
     body: JSON.stringify({ owner: connectedAccount }),
   });
-  logStatus(`Wallet connected: ${connectedAccount}<br>Synced owner mandateHash with local executor.`);
+  if (!sync.ok) throw new Error((await sync.json().catch(() => ({}))).error || `Owner sync failed (HTTP ${sync.status})`);
+  logStatus(`Wallet connected: ${esc(connectedAccount)}<br>Synced owner mandateHash with local executor.`);
   await loadState();
 }
 
@@ -96,7 +100,7 @@ async function signTemplateTx(agentId, kind) {
       headers: { 'Content-Type': 'application/json' },
       body: JSON.stringify({ actor: a.owner, grantId: a.grantId }),
     }).then((r) => r.json());
-    logStatus(`Mock revocation confirmed for <strong>${agentId}</strong>.<br>tx: ${res.txHash}`);
+    logStatus(`Mock revocation confirmed for <strong>${esc(agentId)}</strong>.<br>tx: ${esc(res.txHash ?? res.error)}`);
     await loadState();
     return;
   }
@@ -106,18 +110,20 @@ async function signTemplateTx(agentId, kind) {
   const tx = kind === 'register' ? tpl.registerTx : tpl.revokeTx;
   if (!tx?.to) throw new Error('Registry address missing. Start server with `npm run server:testnet`.');
 
-  logStatus(`Waiting for wallet signature (${kind} ${agentId})…`);
+  logStatus(`Waiting for wallet signature (${esc(kind)} ${esc(agentId)})…`);
   const txHash = await window.ethereum.request({
     method: 'eth_sendTransaction',
     params: [{ from: connectedAccount, to: tx.to, data: tx.data }],
   });
   const explorer = `https://www.explorer-testnet.me/tx/${txHash}`;
-  logStatus(`Submitted to ME Testnet (Pending confirmation):<br><a href="${explorer}" target="_blank">${txHash}</a><br>Click Refresh after block confirmation (~3s).`);
-  setTimeout(loadState, 3500);
+  logStatus(`Submitted to ME Testnet (Pending confirmation):<br><a href="${esc(explorer)}" target="_blank" rel="noopener">${esc(txHash)}</a><br>Click Refresh after block confirmation (~3s).`);
+  setTimeout(() => loadState().catch((e) => logStatus('Error: ' + esc(e.message))), 3500);
 }
 
 async function loadState() {
-  serverState = await fetch('/api/state').then((r) => r.json());
+  const res = await fetch('/api/state');
+  if (!res.ok) throw new Error(`State unavailable (HTTP ${res.status})`);
+  serverState = await res.json();
   const pill = document.getElementById('net-pill');
   pill.textContent = serverState.meMode === 'testnet' ? 'ME TESTNET · 400' : 'MOCK MODE';
   pill.className = 'pill ' + (serverState.meMode === 'testnet' ? 'ok' : 'warn');
@@ -126,28 +132,42 @@ async function loadState() {
   wrap.innerHTML = serverState.agents.map((a) => {
     const isRevoked = a.displayStatus === 'REVOKED';
     const needsReg = serverState.meMode === 'testnet' && a.meStatus.reason === 'GRANT_NOT_FOUND';
+    const id = esc(a.agentId);
     return `
       <div class="card">
         <div style="display:flex;justify-content:space-between;align-items:center">
-          <strong style="font-size:17px">${a.agentId}</strong>
-          <span class="pill ${a.displayStatus === 'ACTIVE' ? 'ok' : isRevoked ? 'danger' : 'warn'}">${a.displayStatus}</span>
+          <strong style="font-size:17px">${id}</strong>
+          <span class="pill ${a.displayStatus === 'ACTIVE' ? 'ok' : isRevoked ? 'danger' : 'warn'}">${esc(a.displayStatus)}</span>
         </div>
         <div class="mono" style="margin-top:8px">
-          Grant: ${a.grantId}<br>
-          Cap: ${a.perOrderCap} USDT · Remaining: ${a.remainingBudget}/${a.totalBudget} USDT<br>
-          ME Registry: ${a.meStatus.reason}<br>
-          Impact: Revoking stops new orders &amp; VetoVault spends for <strong>${a.agentId}</strong> only. Peer agents keep running.
+          Grant: ${esc(a.grantId)}<br>
+          Cap: ${esc(a.perOrderCap)} USDT · Remaining: ${esc(a.remainingBudget)}/${esc(a.totalBudget)} USDT<br>
+          ME Registry: ${esc(a.meStatus.reason)}<br>
+          Impact: Revoking stops new orders &amp; VetoVault spends for <strong>${id}</strong> only. Peer agents keep running.
         </div>
-        ${needsReg ? `<button class="secondary" onclick="signTemplateTx('${a.agentId}','register').catch(e=>logStatus(e.message))">Register ${a.agentId} Grant on ME Testnet</button>` : ''}
-        <button class="veto" ${isRevoked ? 'disabled' : ''} onclick="signTemplateTx('${a.agentId}','revoke').catch(e=>logStatus(e.message))">
-          ${isRevoked ? `${a.agentId} Revoked` : `VETO · Revoke ${a.agentId}`}
+        ${needsReg ? `<button class="secondary" data-kind="register" data-agent="${id}">Register ${id} Grant on ME Testnet</button>` : ''}
+        <button class="veto" ${isRevoked ? 'disabled' : ''} data-kind="revoke" data-agent="${id}">
+          ${isRevoked ? `${id} Revoked` : `VETO · Revoke ${id}`}
         </button>
       </div>`;
   }).join('');
 }
 
-document.getElementById('btn-connect').onclick = () => ensureMeChain().catch((e) => logStatus('Error: ' + e.message));
-loadState();
+document.getElementById('agent-cards').addEventListener('click', (event) => {
+  const btn = event.target.closest('button[data-kind]');
+  if (!btn || btn.disabled) return;
+  btn.disabled = true; // one wallet prompt per tap
+  signTemplateTx(btn.dataset.agent, btn.dataset.kind)
+    .catch((e) => logStatus('Error: ' + esc(e.message)))
+    .finally(() => { btn.disabled = false; });
+});
+document.getElementById('btn-connect').onclick = () => ensureMeChain().catch((e) => logStatus('Error: ' + esc(e.message)));
+loadState().catch((e) => {
+  const pill = document.getElementById('net-pill');
+  pill.textContent = 'API OFFLINE';
+  pill.className = 'pill danger';
+  logStatus('Error: ' + esc(e.message));
+});
 </script>
 </body>
 </html>

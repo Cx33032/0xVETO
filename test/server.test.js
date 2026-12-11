@@ -319,3 +319,103 @@ test('tx-template, sync-owner, grants ABI decoding, and loopback desktop confirm
     await new Promise((resolve) => server.close(resolve));
   }
 });
+
+test('executor blocks malformed order amounts instead of corrupting the shared budget', async () => {
+  const { runtime } = createVetoServer({ meMode: 'mock' });
+  for (const [i, amount] of [NaN, -5000, '200', undefined, Infinity, 0].entries()) {
+    const out = await runtime.executor.submitOrder({
+      orderId: `bad-${i}`,
+      agentId: 'Atlas',
+      venue: 'OKX_SPOT',
+      asset: 'BTC/USDT',
+      action: 'BUY',
+      amount,
+    });
+    assert.equal(out.decision, 'BLOCKED', `amount ${String(amount)}`);
+    assert.equal(out.reason, 'INVALID_AMOUNT');
+  }
+  const atlas = (await runtime.executor.getSnapshot()).agents.find((a) => a.agentId === 'Atlas');
+  assert.equal(atlas.spent, 0);
+  assert.equal(atlas.remainingBudget, atlas.totalBudget);
+
+  const withdraw = await runtime.executor.submitOrder({
+    orderId: 'wd-1',
+    agentId: 'Atlas',
+    venue: 'OKX_SPOT',
+    asset: 'BTC/USDT',
+    action: 'WITHDRAW',
+  });
+  assert.equal(withdraw.reason, 'PROHIBITED_OUTFLOW');
+});
+
+test('MeRpcAdapter verifies the chain once per TTL and shares the in-flight check', async () => {
+  const methods = [];
+  const rpc = new MeRpcAdapter({
+    registryAddress: '0x2222222222222222222222222222222222222222',
+    fetchImpl: async (_, { body }) => {
+      const { method } = JSON.parse(body);
+      methods.push(method);
+      return {
+        ok: true,
+        json: async () => ({ result: method === 'eth_chainId' ? '0x190' : abiEncodeBoolString(true, 'OK') }),
+      };
+    },
+  });
+  await Promise.all([rpc.isGrantActive('grant-atlas-01', 1), rpc.isGrantActive('grant-iris-01', 1)]);
+  await rpc.isGrantActive('grant-atlas-01', 1);
+  assert.deepEqual(methods.filter((m) => m === 'eth_chainId'), ['eth_chainId']);
+  assert.equal(methods.filter((m) => m === 'eth_call').length, 3);
+
+  rpc._chainVerifiedUntil = 0; // TTL expiry forces a fresh check
+  await rpc.isGrantActive('grant-atlas-01', 1);
+  assert.equal(methods.filter((m) => m === 'eth_chainId').length, 2);
+});
+
+test('HTTP API rejects cross-site browser origins and oversized bodies', async () => {
+  const { server } = createVetoServer({ meMode: 'mock' });
+  await new Promise((resolve) => server.listen(0, '127.0.0.1', resolve));
+  const { port } = server.address();
+  const base = `http://127.0.0.1:${port}`;
+  const order = { orderId: 'csrf-1', agentId: 'Atlas', venue: 'OKX_SPOT', asset: 'BTC/USDT', action: 'BUY', amount: 100 };
+  try {
+    const evil = await fetch(`${base}/api/orders/evaluate`, {
+      method: 'POST',
+      headers: { 'Content-Type': 'text/plain', Origin: 'https://attacker.invalid' },
+      body: JSON.stringify(order),
+    });
+    assert.equal(evil.status, 403);
+    assert.equal(evil.headers.get('access-control-allow-origin'), null);
+
+    const preflight = await fetch(`${base}/api/orders/evaluate`, {
+      method: 'OPTIONS',
+      headers: { Origin: 'https://attacker.invalid' },
+    });
+    assert.equal(preflight.status, 403);
+
+    const sameOrigin = await fetch(`${base}/api/orders/evaluate`, {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json', Origin: base },
+      body: JSON.stringify(order),
+    });
+    assert.equal(sameOrigin.status, 200);
+    assert.equal(sameOrigin.headers.get('access-control-allow-origin'), base);
+
+    const devServer = await fetch(`${base}/api/health`, { headers: { Origin: 'http://localhost:1420' } });
+    assert.equal(devServer.status, 200);
+
+    const noOrigin = await fetch(`${base}/api/health`);
+    assert.equal(noOrigin.status, 200);
+
+    const huge = await fetch(`${base}/api/mcp/feed`, {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({ agentId: 'Atlas', feedText: 'x'.repeat(2 * 1024 * 1024) }),
+    }).catch((err) => ({ status: 'reset', err }));
+    assert.ok(huge.status === 413 || huge.status === 'reset');
+
+    const badJson = await fetch(`${base}/api/mcp/feed`, { method: 'POST', body: '{nope' });
+    assert.equal(badJson.status, 400);
+  } finally {
+    await new Promise((resolve) => server.close(resolve));
+  }
+});

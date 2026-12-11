@@ -4,7 +4,8 @@ Default local server:
 - Offline mock mode: `npm run server` → **`http://127.0.0.1:8787`**
   - Live Web Operator Console: **`http://127.0.0.1:8787/`**
   - Mobile Second-Device VETO Page (MetaMask / EIP-1193 + Mock): **`http://127.0.0.1:8787/mobile`**
-- Live ME Testnet mode: `npm run server:testnet` → **`http://127.0.0.1:8787`** (reads `deployments/me-testnet.json` or falls back to `deployments/harbor-public.json`; CORS `*` enabled).
+- Live ME Testnet mode: `npm run server:testnet` → **`http://127.0.0.1:8787`** (reads `deployments/me-testnet.json` or falls back to `deployments/harbor-public.json`).
+- Browser origins: requests without an `Origin` header (curl, Node, MCP guard, OKX adapter) are always accepted. Browser pages may call the API only from the server's own origin (loopback or IP address), any `http://localhost:*` / `http://127.0.0.1:*` dev server, the Tauri shell, or an origin listed in `VETO_ALLOWED_ORIGINS` (comma-separated). Any other origin gets `403`. Request bodies are limited to 1 MiB (`413`).
 - Runnable stdio MCP Guard server: `npm run mcp:guard` (or `npm run mcp:guard:testnet`).
 
 ---
@@ -67,7 +68,7 @@ Updates the local enrolled owner address and recomputes canonical `mandateHash` 
 ```
 - **200 `ALLOWED`**: Safe to forward to Chris's OKX Demo Spot API. Next call `POST /api/orders/:orderId/okx-receipt`.
 - **202 `HELD`**: Do NOT send to OKX. Show in Desktop Console `pendingOrders` (`OVER_PER_ORDER_CAP` or `PER_ORDER_CONFIRMATION_REQUIRED`).
-- **403 `BLOCKED`**: Do NOT send to OKX (`FORGED_OR_STALE_REVISION`, `GRANT_REVOKED`, `EXCEEDS_SHARED_BUDGET`, `PROHIBITED_OUTFLOW`, etc.).
+- **403 `BLOCKED`**: Do NOT send to OKX (`FORGED_OR_STALE_REVISION`, `GRANT_REVOKED`, `EXCEEDS_SHARED_BUDGET`, `PROHIBITED_OUTFLOW`, `INVALID_AMOUNT` for a missing, non-numeric or non-positive `amount`, etc.).
 
 ### `POST /api/orders/:orderId/confirm`
 ```json
