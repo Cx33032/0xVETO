@@ -44,7 +44,7 @@ npm start
 # 2. Run automated unit & HTTP API tests
 npm test
 
-# 3. Start local HTTP API + live Web Operator Console (http://127.0.0.1:8787/) , Mobile VETO (/mobile) & judge showcase (/showcase)
+# 3. Start local HTTP API + live Web Operator Console (http://127.0.0.1:8787/), Mobile VETO (/mobile) & judge showcase (/showcase)
 npm run server
 
 # 4. Run the Utility vs. Security evaluation benchmark & three-way handoff check
