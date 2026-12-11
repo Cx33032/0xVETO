@@ -10,6 +10,18 @@
 
 点击首页右上角的头像可体验 Google、Apple 或手机号模拟登录。手机号流程使用演示号码。登录方式仅保存在当前窗口内，再次点击头像可退出。
 
+## 连接本地执行器
+
+首页会每 4 秒读取本地执行器 `http://127.0.0.1:8787/api/state`。先在仓库根目录运行 `npm run server`（离线模拟）或 `npm run server:testnet`（ME 测试网 Chain 400）。连接后：
+
+- 状态条显示各代理状态、物理钥匙状态和 ME 锚点（`ME-400 synced`、`Revoked on phone`、`Fail-closed`）。
+- **Agents & keys** 卡片显示每个代理的剩余预算，可拔出或插回钥匙（`POST /api/mode`）。手机撤销后对应代理显示 `REVOKED` 印章，其他代理不受影响。
+- 超出单笔上限或拔钥后的订单会出现 **Action needed** 横幅，在确认面板中可单次批准或拒绝。
+- 代理因攻击被暂停时显示红色隔离卡片，附规则码和证明摘要，可点击 **Verify & resume on host** 恢复。
+- 最近活动合并显示真实成交、拦截事件和本机预算记录，哈希可点击复制。
+
+执行器未运行时状态条显示 `Executor offline`，订单保持失败关闭。如需改用其他地址，设置 `VITE_VETO_API`，并同步修改 `src-tauri/tauri.conf.json` 中 CSP 的 `connect-src`。
+
 ## 从源码运行
 
 在 Apple Silicon Mac 上安装 Node.js 22.12 或更高版本、稳定版 Rust 与 Xcode Command Line Tools。进入本目录后执行：

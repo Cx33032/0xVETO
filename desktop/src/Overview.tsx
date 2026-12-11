@@ -8,9 +8,10 @@ import AccountScreen, { type DemoProvider } from './AccountScreen';
 import BrandMark from './BrandMark';
 import { Icon } from './icons/Icon';
 import { saveBudget, type Budget, type Currency } from './session';
+import { API_BASE, executor, useExecutor } from './executor';
+import { activityRows, ActivityTable, AgentsPanel, ApprovalSheet, Attention, MandateList, ProtectionStrip } from './LiveGuard';
 
 const money = new Intl.NumberFormat('en-US');
-const clock = new Intl.DateTimeFormat('en-GB', { hour: '2-digit', minute: '2-digit' });
 const tabs = [
   { value: 'Overview', label: 'Overview' },
   { value: 'Mandates', label: 'Mandates' },
@@ -20,7 +21,7 @@ type Tab = typeof tabs[number]['value'];
 
 const primaryTint = 'bg-[#f2eadf] text-[#211d1b]';
 const secondaryTint = 'bg-[#373135] text-[#f6f0e9]';
-type Sheet = 'budget' | 'settings' | null;
+type Sheet = 'budget' | 'settings' | 'approval' | null;
 type Change = { time: number; amount: number; currency: Currency };
 
 export default function Overview({ initial, ready }: { initial: Budget; ready: boolean }) {
@@ -43,6 +44,18 @@ export default function Overview({ initial, ready }: { initial: Budget; ready: b
   const rangeArea = useRef<HTMLDivElement>(null);
   const focusSlider = useRef(false);
   const saved = budget.saved && draft === budget.budget && currency === budget.currency;
+  const { state: live, link, refresh } = useExecutor();
+  const online = link === 'online' && live !== null;
+  const [approval, setApproval] = useState<{ agentId: string; orderId: string } | null>(null);
+  const [approving, setApproving] = useState(false);
+  const [liveError, setLiveError] = useState<string | null>(null);
+  const approvalAgent = approval ? live?.agents.find(a => a.agentId === approval.agentId) : undefined;
+  const approvalOrder = approval ? approvalAgent?.pendingOrders.find(p => p.orderId === approval.orderId) : undefined;
+
+  // A held order can be settled elsewhere (web console, a reset); drop its sheet when it goes.
+  useEffect(() => {
+    if (sheet === 'approval' && !approvalOrder && !writing.current) setSheet(null);
+  }, [sheet, approvalOrder]);
 
   useEffect(() => {
     if (!showConfirmation) return;
@@ -106,15 +119,35 @@ export default function Overview({ initial, ready }: { initial: Budget; ready: b
   }
 
   function activityList() {
-    if (!changes.length) return <p className="empty">No activity yet</p>;
-    return <div className="activity-scroll" tabIndex={0} role="region" aria-label="Budget activity this session">
-      <table><thead><tr><th>Time</th><th>Event</th><th>Amount</th></tr></thead>
-        <tbody>{changes.map((change, index) => <tr key={changes.length - index}>
-          <td>{clock.format(change.time)}</td><td>Budget saved locally</td>
-          <td><strong>{money.format(change.amount)}</strong> {change.currency}</td>
-        </tr>)}</tbody>
-      </table>
-    </div>;
+    return <ActivityTable rows={activityRows(online ? live : null, changes)} />;
+  }
+
+  async function act(run: () => Promise<unknown>, failure: string) {
+    setLiveError(null);
+    try { await run(); } catch (cause) { setLiveError(`${failure}: ${cause instanceof Error ? cause.message : 'unknown error'}`); }
+    await refresh();
+  }
+  function review(agentId: string, orderId: string) {
+    setError(null);
+    setApproval({ agentId, orderId });
+    setSheet('approval');
+  }
+  async function decide(approved: boolean) {
+    if (!approval || writing.current) return;
+    writing.current = true;
+    setApproving(true);
+    setError(null);
+    try {
+      const result = await executor.confirm(approval.agentId, approval.orderId, approved);
+      if (approved && result.decision !== 'ALLOWED') setError(`Not executed: ${result.reason.toLowerCase().replaceAll('_', ' ')}.`);
+      else setSheet(null);
+    } catch (cause) {
+      setError(`The executor did not accept this: ${cause instanceof Error ? cause.message : 'unknown error'}`);
+    } finally {
+      writing.current = false;
+      setApproving(false);
+      await refresh();
+    }
   }
 
   if (accountOpen) {
@@ -142,11 +175,10 @@ export default function Overview({ initial, ready }: { initial: Budget; ready: b
     <main className="workspace">
       <h1 ref={heading} tabIndex={-1}>{tab === 'Overview' ? 'Security overview' : tab === 'Mandates' ? 'Agent mandates' : 'Activity history'}</h1>
       {tab === 'Overview' && <>
-        <div className="protection-strip" data-motion>
-          <span><Icon name="shield-check" /><strong>Protection active</strong></span>
-          <GlassButton size="sm" material="tinted" className={secondaryTint} icon={<Icon name="chevron-right" />}
-            onClick={() => openSheet('settings')}>Setup required</GlassButton>
-        </div>
+        <ProtectionStrip state={live} link={link} onSettings={() => openSheet('settings')} />
+        {liveError && <p role="alert" className="offline-hint error">{liveError}</p>}
+        {online && <Attention state={live} onReview={review}
+          onResume={agentId => act(() => executor.resume(agentId), `Could not resume ${agentId}`)} />}
         <div className="card-grid">
           <BudgetCard draft={draft} currency={currency} saved={saved}
             onAmountChange={setDraft} onCurrencyChange={setCurrency}
@@ -155,14 +187,18 @@ export default function Overview({ initial, ready }: { initial: Budget; ready: b
               {Array.from({ length: 6 }, (_, index) => <i key={index} />)}
             </div>}
           </BudgetCard>
-          <section className="panel settings-panel" data-motion aria-labelledby="settings-title">
+          {online ? <AgentsPanel state={live}
+            onToggleKey={(agentId, keyInserted) => act(() => executor.setKey(agentId, keyInserted), `Could not change ${agentId}'s key`)}>
+            <div className="panel-actions"><GlassButton size="md" material="tinted" className={primaryTint} onClick={() => openSheet('settings')}>View settings</GlassButton></div>
+          </AgentsPanel> : <section className="panel settings-panel" data-motion aria-labelledby="settings-title">
             <h2 id="settings-title"><Icon name="settings" />Protection settings</h2>
             <dl className="settings-list">
               <div><dt>Execution mode</dt><dd>Per-order review</dd></div>
               <div><dt>Per-order limit</dt><dd>Not set</dd></div>
             </dl>
+            {link === 'offline' && <p className="offline-hint">Start the local executor with <code>npm run server</code> to see live agents.</p>}
             <div className="panel-actions"><GlassButton size="md" material="tinted" className={primaryTint} onClick={() => openSheet('settings')}>View settings</GlassButton></div>
-          </section>
+          </section>}
           <section className="panel activity-panel" data-motion aria-labelledby="activity-title">
             <h2 id="activity-title"><Icon name="history" />Recent activity</h2>
             {activityList()}
@@ -174,7 +210,7 @@ export default function Overview({ initial, ready }: { initial: Budget; ready: b
       </section>}
       {tab === 'Mandates' && <section className="panel extra-panel" data-motion>
         <h2><Icon name="shield-check" />Signed mandates</h2>
-        <p className="empty">No signed mandates</p>
+        {online ? <MandateList state={live} /> : <p className="empty">No signed mandates</p>}
         <dl className="settings-list"><div><dt>Local budget draft</dt><dd>{money.format(draft)} {currency}</dd></div></dl>
         <div className="panel-actions"><GlassButton size="md" material="tinted" className={primaryTint} onClick={editBudget}>Edit budget</GlassButton></div>
       </section>}
@@ -195,15 +231,20 @@ export default function Overview({ initial, ready }: { initial: Budget; ready: b
         <h2 id="sheet-title">Protection settings</h2>
         <dl className="settings-list">
           <div><dt>Session</dt><dd>Active on this Mac</dd></div>
-          <div><dt>Execution mode</dt><dd>Per-order review</dd></div>
-          <div><dt>Agent mandate</dt><dd>Not signed</dd></div>
+          <div><dt>Local executor</dt><dd>{online ? 'Connected' : link === 'offline' ? 'Offline · fail-closed' : 'Connecting…'}</dd></div>
+          {online && <div><dt>ME registry</dt><dd>{live.meMode === 'testnet' ? 'Meta Earth testnet · 400' : 'Local mock'}</dd></div>}
+          <div><dt>Execution mode</dt><dd>{online ? (live.agents.some(a => !a.keyInserted) ? 'Per-order review' : 'Autonomous within cap') : 'Per-order review'}</dd></div>
+          <div><dt>Agent mandates</dt><dd>{online ? `${live.agents.length} signed` : 'Not signed'}</dd></div>
           <div><dt>Local budget</dt><dd>{money.format(budget.budget)} {budget.currency}{budget.saved ? '' : ' · Draft'}</dd></div>
         </dl>
         <div className="sheet-actions">
           <GlassButton size="md" material="tinted" className={secondaryTint} onClick={() => setSheet(null)}>Close</GlassButton>
           <GlassButton size="md" material="tinted" className={primaryTint} onClick={editBudget}>Edit budget</GlassButton>
         </div>
+        {!online && <p className="offline-hint">Expecting the executor at <code>{API_BASE}</code>.</p>}
       </>}
+      {sheet === 'approval' && approvalAgent && approvalOrder &&
+        <ApprovalSheet agent={approvalAgent} order={approvalOrder} error={error} busy={approving} onDecide={decide} />}
     </dialog>
   </div>;
 }
