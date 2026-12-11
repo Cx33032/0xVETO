@@ -324,6 +324,7 @@ export class VetoExecutor {
       remainingBudget: m.totalBudget - s.spent,
       venueReceipt,
       okxReceipt: null,
+      recordedAt: new Date().toISOString(),
     };
     s.submittedOrders.set(order.orderId, result);
     this.submissions.push(result);

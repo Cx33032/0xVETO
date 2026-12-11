@@ -281,6 +281,9 @@ test('tx-template, sync-owner, grants ABI decoding, and loopback desktop confirm
     const mobileHtml = await fetch(`${base}/mobile`).then((r) => r.text());
     assert.match(mobileHtml, /0xVETO — Mobile Kill Switch/);
 
+    const showcaseHtml = await fetch(`${base}/showcase`).then((r) => r.text());
+    assert.match(showcaseHtml, /Your agent trades\. You hold the veto\./);
+
     const vaultState = await fetch(`${base}/api/vault/Atlas`).then((r) => r.json());
     assert.equal(vaultState.ok, true);
     assert.equal(vaultState.balance, 1500);
