@@ -3,65 +3,219 @@
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
+<meta name="color-scheme" content="dark">
+<meta name="theme-color" content="#080708">
 <title>0xVETO — Mobile Kill Switch</title>
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Space+Grotesk:wght@400;500;600;700&family=Space+Mono:wght@400;700&display=swap">
 <style>
-:root{--bg:#080708;--card:#151416;--ink:#f6f0e6;--muted:#a8a09a;--line:#2d2a30;--red:#fa4c36;--ok:#8fc9a3;--warn:#e8a65a;--mono:"SFMono-Regular",Consolas,monospace}
-*{box-sizing:border-box}
-body{margin:0;background:var(--bg);color:var(--ink);font:15px/1.5 -apple-system,BlinkMacSystemFont,"Segoe UI",sans-serif;padding:18px 16px 40px;max-width:480px;margin-inline:auto}
-a{color:#f0b9a8}
-.top{display:flex;justify-content:space-between;align-items:center;margin-bottom:18px}
-.brand{font-weight:700;font-size:18px;display:flex;align-items:center;gap:8px}
-.dot{width:10px;height:10px;background:var(--red);transform:rotate(45deg);display:inline-block}
-.card{background:var(--card);border:1px solid var(--line);border-radius:14px;padding:18px;margin-bottom:14px}
-.pill{font:600 11px var(--mono);padding:4px 9px;border-radius:99px;border:1px solid var(--line);text-transform:uppercase}
-.pill.ok{color:var(--ok);border-color:#2c4d39}
-.pill.danger{color:#ff8a77;border-color:#69261e}
-.pill.warn{color:var(--warn);border-color:#5a411f}
-.mono{font:12px/1.5 var(--mono);color:var(--muted);word-break:break-all}
-button{width:100%;padding:13px 16px;border-radius:10px;border:1px solid var(--line);background:#201e23;color:var(--ink);font:600 14px inherit;cursor:pointer;margin-top:10px}
-button.veto{background:var(--red);border-color:var(--red);color:#fff}
-button.secondary{background:#18171b}
-button:disabled{opacity:.45;cursor:not-allowed}
-.status-box{margin-top:12px;padding:12px;border-radius:10px;background:#101012;border:1px solid var(--line);font:12.5px/1.5 var(--mono);word-break:break-all}
+:root{
+  --bg0:#050505;--bg:#080708;--s1:#121114;--s2:#19171c;
+  --line:rgba(246,240,230,.12);--line-soft:rgba(246,240,230,.06);--line-hard:rgba(246,240,230,.2);
+  --ink:#f6f0e6;--ink-2:#d8d0c6;--muted:#9f9893;--faint:#69635f;
+  --red:#fa4c36;--ok:#7ee0a0;--warn:#f0ad56;--chain:#b99cff;
+  --paper:#f3f3e7;--paper-ink:#1d1b17;
+  --sans:"Space Grotesk",-apple-system,BlinkMacSystemFont,"Segoe UI",sans-serif;
+  --mono:"Space Mono","SFMono-Regular",Consolas,monospace;
+  --ease:cubic-bezier(.2,.75,.25,1);
+}
+*,*::before,*::after{box-sizing:border-box}
+html{background:var(--bg0)}
+body{margin:0;min-height:100vh;color:var(--ink);font:15px/1.5 var(--sans);font-variant-numeric:tabular-nums;-webkit-font-smoothing:antialiased;
+  background:radial-gradient(ellipse 80% 180px at 50% -50px,#990f2852,transparent 70%),radial-gradient(circle at 1px 1px,rgba(246,240,230,.06) 1px,transparent 1.2px) 0 0/24px 24px,var(--bg);background-attachment:fixed}
+button{font:inherit;color:inherit}
+a{color:inherit}
+:focus-visible{outline:2px solid #eac5b7;outline-offset:2px}
+.chassis{max-width:440px;margin:0 auto;padding:max(14px,env(safe-area-inset-top)) 16px max(32px,env(safe-area-inset-bottom))}
+
+.top{display:flex;align-items:center;gap:10px;padding:4px 0 16px}
+.brand{display:flex;align-items:center;gap:8px;font-weight:700;font-size:17px;letter-spacing:-.04em;white-space:nowrap}
+.brand svg{width:22px;height:20px}
+.brand small{font:400 11px var(--mono);letter-spacing:.02em;color:var(--muted)}
+.net{margin-left:auto;display:inline-flex;align-items:center;gap:6px;font:700 10.5px/1 var(--mono);letter-spacing:.06em;padding:6px 8px;border-radius:5px;border:1px solid var(--line);color:var(--muted);white-space:nowrap}
+.net i{width:6px;height:6px;border-radius:1px;background:currentColor}
+.net.testnet{color:var(--chain);border-color:rgba(185,156,255,.4)}
+.net.mock{color:var(--warn);border-color:rgba(240,173,86,.4)}
+.net.offline{color:var(--red);border-color:rgba(250,76,54,.45)}
+.top a{font:400 12px var(--mono);color:var(--muted);text-decoration:none;white-space:nowrap}
+
+.card{position:relative;background:var(--s1);border:1px solid var(--line);border-radius:14px;margin-bottom:12px;overflow:hidden;box-shadow:inset 0 1px 0 rgba(246,240,230,.04)}
+.eyebrow{font:400 10.5px var(--mono);letter-spacing:.05em;color:var(--muted)}
+
+/* wallet pairing */
+.pair{padding:14px 16px 16px}
+.pair-row{display:flex;align-items:center;justify-content:space-between;gap:10px;margin-top:6px}
+.addr{font:700 15px var(--mono);letter-spacing:-.02em;min-width:0;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.addr.none{color:var(--faint);font-weight:400}
+.chain-dot{display:inline-flex;align-items:center;gap:6px;font:400 11.5px var(--mono);color:var(--muted);white-space:nowrap}
+.chain-dot i{width:7px;height:7px;border-radius:50%;background:var(--faint)}
+.chain-dot.on{color:var(--chain)} .chain-dot.on i{background:var(--chain)}
+.chain-dot.bad{color:var(--warn)} .chain-dot.bad i{background:var(--warn)}
+.btn{display:flex;align-items:center;justify-content:center;gap:8px;width:100%;min-height:46px;margin-top:12px;padding:0 14px;border-radius:10px;border:1px solid var(--line);background:var(--s2);font-weight:600;font-size:14px;cursor:pointer;touch-action:manipulation}
+.btn:disabled{opacity:.45;cursor:not-allowed}
+.btn.chain{color:var(--chain);border-color:rgba(185,156,255,.4);background:rgba(185,156,255,.07)}
+.note{font-size:12px;color:var(--faint);margin-top:8px}
+.copy{border:0;background:none;padding:4px;margin:-4px;cursor:pointer;color:var(--muted)}
+.copy svg{width:14px;height:14px;fill:none;stroke:currentColor;stroke-width:2;display:block}
+
+.log{margin-bottom:12px;padding:11px 13px;border-radius:10px;border:1px solid var(--line);border-left:3px solid var(--t,var(--muted));background:var(--s1);font:12px/1.55 var(--mono);color:var(--ink-2);word-break:break-all}
+.log a{color:var(--chain)}
+
+/* agent cards */
+.agent{--t:var(--ok)}
+.agent[data-tone="warn"]{--t:var(--warn)}
+.agent[data-tone="danger"]{--t:var(--red)}
+.agent[data-tone="off"]{--t:var(--faint)}
+.a-head{display:flex;align-items:center;justify-content:space-between;gap:10px;padding:14px 16px;border-bottom:1px solid var(--line-soft)}
+.a-name{display:flex;align-items:center;gap:9px;min-width:0}
+.led{width:9px;height:9px;border-radius:2px;background:var(--t);flex:none;box-shadow:0 0 8px color-mix(in srgb,var(--t) 70%,transparent)}
+.agent[data-tone="off"] .led{box-shadow:none}
+.a-name b{font-size:19px;letter-spacing:-.035em}
+.a-name span{font:400 10.5px var(--mono);color:var(--faint);white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.chip{font:700 10px/1 var(--mono);letter-spacing:.06em;text-transform:uppercase;color:var(--t);border:1px solid color-mix(in srgb,var(--t) 40%,transparent);background:color-mix(in srgb,var(--t) 8%,transparent);padding:6px 7px;border-radius:5px;white-space:nowrap}
+.a-body{padding:14px 16px 16px}
+.figs{display:flex;align-items:flex-end;justify-content:space-between;gap:10px}
+.big{font:700 34px/1 var(--mono);letter-spacing:-.05em}
+.big small{display:block;font:400 11.5px var(--mono);letter-spacing:0;color:var(--muted);margin-top:6px}
+.wave{width:96px;height:28px;color:var(--t);flex:none}
+.wave path{fill:none;stroke:currentColor;stroke-width:1.6;stroke-linejoin:round;stroke-linecap:round}
+.wave .base{opacity:.2}
+.wave .scan{stroke-dasharray:50 230;animation:scan 1.8s linear infinite}
+.wave .flat{stroke-dasharray:4 5;opacity:.6}
+@keyframes scan{from{stroke-dashoffset:280}to{stroke-dashoffset:0}}
+.facts{display:grid;grid-template-columns:1fr 1fr;gap:1px;background:var(--line-soft);border:1px solid var(--line-soft);border-radius:9px;overflow:hidden;margin-top:14px}
+.facts div{background:var(--s1);padding:8px 10px;min-width:0}
+.facts dt{font:400 10px var(--mono);color:var(--muted);letter-spacing:.04em}
+.facts dd{margin:2px 0 0;font:700 12.5px var(--mono);overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.blast{margin-top:12px;font-size:13px;line-height:1.45;color:var(--ink-2);padding-left:10px;border-left:2px solid var(--line-hard)}
+.agent.dim .figs,.agent.dim .facts{opacity:.45;filter:saturate(.2)}
+
+/* guarded slide-to-veto */
+.switch{position:relative;margin-top:14px;perspective:700px}
+.track{position:relative;height:60px;border-radius:12px;background:linear-gradient(180deg,#0a090b,#141216);border:1px solid var(--line-hard);box-shadow:inset 0 3px 8px rgba(0,0,0,.75);overflow:hidden;touch-action:none;user-select:none;-webkit-user-select:none}
+.fill{position:absolute;inset:0 auto 0 0;width:0;background:linear-gradient(90deg,rgba(250,76,54,.08),rgba(250,76,54,.32))}
+.track-label{position:absolute;inset:0;display:flex;align-items:center;justify-content:center;padding-left:56px;font:700 12px var(--mono);letter-spacing:.08em;color:var(--muted);pointer-events:none}
+.track-label span{color:var(--red);margin-left:6px;letter-spacing:-.1em}
+.thumb{position:absolute;left:5px;top:5px;width:62px;height:48px;border-radius:9px;background:linear-gradient(180deg,#ff6a54,#d93a26);box-shadow:inset 0 1px 0 rgba(255,255,255,.35),0 2px 6px rgba(0,0,0,.6);display:grid;place-items:center;cursor:grab;touch-action:none;z-index:2}
+.thumb:active{cursor:grabbing}
+.thumb svg{width:22px;height:22px;fill:none;stroke:#fff;stroke-width:2.2;stroke-linecap:round;stroke-linejoin:round}
+.thumb.snap{transition:transform .26s var(--ease)}
+.guard{position:absolute;inset:-1px;z-index:3;display:flex;flex-direction:column;align-items:center;justify-content:center;gap:2px;border-radius:12px;border:1px solid rgba(240,173,86,.55);cursor:pointer;
+  background:repeating-linear-gradient(-45deg,rgba(240,173,86,.2) 0 10px,rgba(18,17,20,.88) 10px 20px);backdrop-filter:blur(1.5px);-webkit-backdrop-filter:blur(1.5px);
+  transform-origin:50% 0;transition:transform .32s var(--ease),opacity .32s var(--ease)}
+.guard b{font:700 12.5px var(--mono);letter-spacing:.08em;color:var(--warn);background:rgba(8,7,8,.85);padding:3px 8px;border-radius:4px}
+.guard small{font:400 10.5px var(--mono);color:var(--muted);background:rgba(8,7,8,.85);padding:1px 6px;border-radius:3px}
+.switch.armed .guard{transform:rotateX(78deg) translateY(-6px);opacity:0;pointer-events:none}
+.switch:not(.armed) .thumb{pointer-events:none}
+.confirm{display:none}
+.switch.armed + .confirm{display:flex}
+.btn.veto{background:rgba(250,76,54,.1);border-color:rgba(250,76,54,.5);color:#ff9a8a}
+.armed-row{display:none;justify-content:space-between;font:400 11px var(--mono);color:var(--muted);margin-top:7px}
+.switch.armed ~ .armed-row{display:flex}
+.disarm{border:0;background:none;padding:0;color:var(--muted);text-decoration:underline;cursor:pointer;font:inherit}
+.firing .track-label{color:var(--ink)}
+
+/* revoked state */
+.stamp{position:absolute;right:14px;top:56px;z-index:4;transform:rotate(-9deg);padding:7px 10px;border:2px solid var(--red);outline:1px solid rgba(250,76,54,.5);outline-offset:2px;border-radius:4px;color:var(--red);font:700 13px/1 var(--mono);letter-spacing:.08em;text-transform:uppercase;background:rgba(18,17,20,.9);pointer-events:none;white-space:nowrap}
+.stamp.slam{animation:slam .26s var(--ease) both}
+@keyframes slam{from{opacity:0;transform:rotate(-16deg) scale(1.7)}to{opacity:1;transform:rotate(-9deg) scale(1)}}
+.receipt{position:relative;margin-top:16px;padding:20px 16px 14px;background:var(--paper);color:var(--paper-ink);border-radius:0 0 6px 6px;font:12px/1.5 var(--mono);
+  -webkit-mask:radial-gradient(circle 5px at 7px 0,transparent 98%,#000) 0 0/14px 100% repeat-x;mask:radial-gradient(circle 5px at 7px 0,transparent 98%,#000) 0 0/14px 100% repeat-x}
+.receipt h3{margin:0 0 8px;font:700 11px var(--mono);letter-spacing:.08em;display:flex;justify-content:space-between;border-bottom:1px dashed rgba(29,27,23,.35);padding-bottom:8px}
+.receipt dl{margin:0;display:grid;gap:3px}
+.receipt dl div{display:flex;justify-content:space-between;gap:10px}
+.receipt dt{color:#6b675e}
+.receipt dd{margin:0;font-weight:700;min-width:0;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;text-align:right}
+.receipt .copy{color:#6b675e}
+.receipt a{display:block;margin-top:10px;padding-top:8px;border-top:1px dashed rgba(29,27,23,.35);color:#5b3fc4;font-weight:700;text-decoration:none}
+.revoked-note{margin-top:14px;font-size:13px;color:var(--muted)}
+
+.foot{margin-top:18px;font-size:12px;color:var(--faint);text-align:center}
+@media (prefers-reduced-motion:reduce){
+  *,*::before,*::after{animation-duration:.01ms!important;animation-iteration-count:1!important;transition-duration:.01ms!important}
+  .wave .scan{stroke-dasharray:none}
+}
 </style>
 </head>
 <body>
-  <div class="top">
-    <div class="brand"><span class="dot"></span>0xVETO Mobile</div>
-    <a href="/" style="font:12px var(--mono)">Desktop Console ↗</a>
-  </div>
-
-  <div class="card">
-    <div style="display:flex;justify-content:space-between;align-items:center">
-      <strong>Owner Wallet (ME Testnet · 400)</strong>
-      <span id="net-pill" class="pill warn">Checking…</span>
+<div class="chassis">
+  <header class="top">
+    <div class="brand">
+      <svg viewBox="4 6 40 36" aria-hidden="true"><path d="M6 11h10l8 18 8-18h10L28 39h-8z" fill="#f6f1ea"/><path d="M17 9h14l-7 15z" fill="#fa4c36"/></svg>
+      0xVETO <small>// MOBILE KEY</small>
     </div>
-    <div id="wallet-addr" class="mono" style="margin-top:8px">Not connected</div>
-    <button id="btn-connect" class="secondary">Connect Wallet &amp; Switch to ME Testnet (400)</button>
-  </div>
+    <span id="net" class="net" role="status"><i></i><span>…</span></span>
+    <a href="/">Console ↗</a>
+  </header>
+
+  <section class="card pair" aria-labelledby="h-wallet">
+    <div class="eyebrow" id="h-wallet">OWNER WALLET</div>
+    <div class="pair-row">
+      <span id="wallet-addr" class="addr none">Not connected</span>
+      <span id="chain-dot" class="chain-dot"><i></i>Chain 400</span>
+    </div>
+    <button id="btn-connect" class="btn chain" type="button">Connect &amp; sync owner wallet</button>
+    <div class="note">Syncing re-seeds both demo grants under this wallet so it can sign revokeGrant.</div>
+  </section>
+
+  <div id="log" class="log" role="status" aria-live="polite" hidden></div>
 
   <div id="agent-cards"></div>
 
-  <div id="tx-log" class="status-box" style="display:none"></div>
+  <p class="foot">Each grant is revoked on its own. A veto never touches the other agents.</p>
+</div>
 
 <script>
-let connectedAccount = null;
-let serverState = null;
-
+'use strict';
+const POLL_MS = 6000;
 const ESC = { '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' };
 const esc = (v) => String(v ?? '').replace(/[&<>"']/g, (c) => ESC[c]);
+const fmt = (n) => (Number.isFinite(Number(n)) ? Number(n).toLocaleString('en-US') : esc(n));
+const short = (v, a = 6, b = 4) => { const s = String(v ?? ''); return s.length > a + b + 1 ? `${s.slice(0, a)}…${s.slice(-b)}` : s; };
+const $ = (s, r = document) => r.querySelector(s);
+const COPY_ICON = '<svg viewBox="0 0 24 24" aria-hidden="true"><rect x="8" y="8" width="12" height="12" rx="2"/><path d="M16 8V5a1 1 0 0 0-1-1H5a1 1 0 0 0-1 1v10a1 1 0 0 0 1 1h3"/></svg>';
+const EXPLORER = 'https://www.explorer-testnet.me';
 
-function logStatus(html) {
-  const box = document.getElementById('tx-log');
-  box.style.display = 'block';
+let connectedAccount = null;
+let serverState = null;
+let lastKey = '';
+let armedAgent = null;
+let armTimer = 0;
+let busy = false;
+let offlineShown = false;
+const seenStamps = new Set();
+const receipts = (() => { try { return JSON.parse(sessionStorage.getItem('veto_mobile_receipts') || '{}'); } catch { return {}; } })();
+const saveReceipts = () => { try { sessionStorage.setItem('veto_mobile_receipts', JSON.stringify(receipts)); } catch {} };
+
+function logStatus(html, tone = 'muted') {
+  const box = $('#log');
+  box.hidden = false;
+  box.style.setProperty('--t', `var(--${tone})`);
   box.innerHTML = html;
+}
+
+async function postJson(path, body) {
+  const res = await fetch(path, { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify(body) });
+  const data = await res.json().catch(() => ({}));
+  if (!res.ok || data.error) throw new Error(data.error || `HTTP ${res.status}`);
+  return data;
+}
+
+function setWallet(addr, chainOk) {
+  const el = $('#wallet-addr');
+  el.className = addr ? 'addr' : 'addr none';
+  el.innerHTML = addr ? `${esc(short(addr, 8, 6))} <button class="copy" type="button" data-copy="${esc(addr)}" aria-label="Copy address">${COPY_ICON}</button>` : 'Not connected';
+  const dot = $('#chain-dot');
+  dot.className = `chain-dot${chainOk === true ? ' on' : chainOk === false ? ' bad' : ''}`;
+  dot.lastChild.textContent = chainOk === false ? 'Wrong chain' : 'Chain 400';
 }
 
 async function ensureMeChain() {
   if (!window.ethereum) throw new Error('No injected EVM wallet found (use MetaMask or ME Pass browser).');
   const accounts = await window.ethereum.request({ method: 'eth_requestAccounts' });
   connectedAccount = accounts[0];
-  document.getElementById('wallet-addr').textContent = connectedAccount;
+  setWallet(connectedAccount, null);
 
   try {
     await window.ethereum.request({ method: 'wallet_switchEthereumChain', params: [{ chainId: '0x190' }] });
@@ -81,93 +235,266 @@ async function ensureMeChain() {
       throw err;
     }
   }
-  const sync = await fetch('/api/grants/sync-owner', {
-    method: 'POST',
-    headers: { 'Content-Type': 'application/json' },
-    body: JSON.stringify({ owner: connectedAccount }),
-  });
-  if (!sync.ok) throw new Error((await sync.json().catch(() => ({}))).error || `Owner sync failed (HTTP ${sync.status})`);
-  logStatus(`Wallet connected: ${esc(connectedAccount)}<br>Synced owner mandateHash with local executor.`);
-  await loadState();
+  const chainId = await window.ethereum.request({ method: 'eth_chainId' }).catch(() => null);
+  setWallet(connectedAccount, chainId ? chainId.toLowerCase() === '0x190' : null);
+  await postJson('/api/grants/sync-owner', { owner: connectedAccount });
+  for (const k of Object.keys(receipts)) delete receipts[k];
+  saveReceipts();
+  logStatus(`Wallet ${esc(short(connectedAccount, 8, 6))} connected and synced as grant owner.`, 'chain');
+  await loadState(true);
 }
 
 async function signTemplateTx(agentId, kind) {
   const state = serverState;
+  const a = state.agents.find((x) => x.agentId === agentId);
+  if (!a) throw new Error(`Unknown agent ${agentId}`);
   if (state.meMode === 'mock' && kind === 'revoke') {
-    const a = state.agents.find((x) => x.agentId === agentId);
-    const res = await fetch('/api/me/revoke', {
-      method: 'POST',
-      headers: { 'Content-Type': 'application/json' },
-      body: JSON.stringify({ actor: a.owner, grantId: a.grantId }),
-    }).then((r) => r.json());
-    logStatus(`Mock revocation confirmed for <strong>${esc(agentId)}</strong>.<br>tx: ${esc(res.txHash ?? res.error)}`);
-    await loadState();
+    const res = await postJson('/api/me/revoke', { actor: a.owner, grantId: a.grantId });
+    receipts[agentId] = { mode: 'mock', grantId: a.grantId, txHash: res.txHash ?? null, at: new Date().toISOString() };
+    saveReceipts();
+    logStatus(`Mock revocation confirmed for <b>${esc(agentId)}</b>.`, 'red');
+    await loadState(true);
     return;
   }
 
   if (!connectedAccount) await ensureMeChain();
-  const tpl = await fetch(`/api/grants/${encodeURIComponent(agentId)}/tx-template?owner=${encodeURIComponent(connectedAccount)}`).then((r) => r.json());
+  const tplRes = await fetch(`/api/grants/${encodeURIComponent(agentId)}/tx-template?owner=${encodeURIComponent(connectedAccount)}`);
+  const tpl = await tplRes.json().catch(() => ({}));
+  if (!tplRes.ok) throw new Error(tpl.error || `Template unavailable (HTTP ${tplRes.status})`);
   const tx = kind === 'register' ? tpl.registerTx : tpl.revokeTx;
   if (!tx?.to) throw new Error('Registry address missing. Start server with `npm run server:testnet`.');
 
-  logStatus(`Waiting for wallet signature (${esc(kind)} ${esc(agentId)})…`);
+  logStatus(`Waiting for wallet signature (${esc(kind)} ${esc(agentId)})…`, 'warn');
   const txHash = await window.ethereum.request({
     method: 'eth_sendTransaction',
     params: [{ from: connectedAccount, to: tx.to, data: tx.data }],
   });
-  const explorer = `https://www.explorer-testnet.me/tx/${txHash}`;
-  logStatus(`Submitted to ME Testnet (Pending confirmation):<br><a href="${esc(explorer)}" target="_blank" rel="noopener">${esc(txHash)}</a><br>Click Refresh after block confirmation (~3s).`);
-  setTimeout(() => loadState().catch((e) => logStatus('Error: ' + esc(e.message))), 3500);
+  const explorer = `${EXPLORER}/tx/${txHash}`;
+  if (kind === 'revoke') {
+    receipts[agentId] = { mode: 'testnet', grantId: tpl.grantId || a.grantId, txHash, at: new Date().toISOString() };
+    saveReceipts();
+  }
+  logStatus(`${kind === 'revoke' ? 'revokeGrant' : 'registerGrant'} submitted to ME testnet, waiting for the block (~3s):<br><a href="${esc(explorer)}" target="_blank" rel="noopener">${esc(short(txHash, 10, 8))} ↗</a>`, 'chain');
+  setTimeout(() => loadState(true).catch((e) => logStatus('Error: ' + esc(e.message), 'red')), 3500);
 }
 
-async function loadState() {
-  const res = await fetch('/api/state');
-  if (!res.ok) throw new Error(`State unavailable (HTTP ${res.status})`);
-  serverState = await res.json();
-  const pill = document.getElementById('net-pill');
-  pill.textContent = serverState.meMode === 'testnet' ? 'ME TESTNET · 400' : 'MOCK MODE';
-  pill.className = 'pill ' + (serverState.meMode === 'testnet' ? 'ok' : 'warn');
+const STATUS = {
+  ACTIVE: ['Active', 'ok'], HELD: ['Awaiting approval', 'warn'], PER_ORDER: ['Per-order review', 'warn'],
+  PAUSED: ['Paused', 'danger'], REVOKED: ['Revoked', 'off'], BLOCKED: ['Fail-closed', 'danger'],
+};
+const LIVE = new Set(['ACTIVE', 'HELD', 'PER_ORDER']);
 
-  const wrap = document.getElementById('agent-cards');
-  wrap.innerHTML = serverState.agents.map((a) => {
-    const isRevoked = a.displayStatus === 'REVOKED';
-    const needsReg = serverState.meMode === 'testnet' && a.meStatus.reason === 'GRANT_NOT_FOUND';
+const wave = (live) => live
+  ? '<svg class="wave" viewBox="0 0 96 28" aria-hidden="true"><path class="base" d="M0 14h18l4-8 5 16 4-11 3 3h16l4-8 5 16 4-11 3 3h30"/><path class="scan" d="M0 14h18l4-8 5 16 4-11 3 3h16l4-8 5 16 4-11 3 3h30"/></svg>'
+  : '<svg class="wave" viewBox="0 0 96 28" aria-hidden="true"><path class="flat" d="M0 14h96"/></svg>';
+
+function receiptHtml(agentId, rc) {
+  const testnet = rc.mode === 'testnet';
+  const confirmed = serverState.agents.find((x) => x.agentId === agentId)?.displayStatus === 'REVOKED';
+  return `
+    <div class="receipt" aria-label="Revocation receipt">
+      <h3><span>REVOCATION RECEIPT</span><span>${testnet ? (confirmed ? 'ME-400 · FINAL' : 'PENDING') : 'MOCK'}</span></h3>
+      <dl>
+        <div><dt>Agent</dt><dd>${esc(agentId)}</dd></div>
+        <div><dt>Grant</dt><dd>${esc(rc.grantId)}</dd></div>
+        <div><dt>Tx</dt><dd>${rc.txHash ? `${esc(short(rc.txHash, 8, 6))} <button class="copy" type="button" data-copy="${esc(rc.txHash)}" aria-label="Copy tx hash">${COPY_ICON}</button>` : '—'}</dd></div>
+        <div><dt>Time</dt><dd>${esc(new Date(rc.at).toLocaleTimeString('en-GB', { hour12: false }))}</dd></div>
+        <div><dt>Effect</dt><dd>orders + vault halted</dd></div>
+      </dl>
+      ${testnet && rc.txHash ? `<a href="${esc(`${EXPLORER}/tx/${rc.txHash}`)}" target="_blank" rel="noopener">Verify on ME Explorer ↗</a>` : '<a aria-disabled="true" style="color:#6b675e">Local mock registry — no chain transaction</a>'}
+    </div>`;
+}
+
+function render() {
+  const state = serverState;
+  const testnet = state.meMode === 'testnet';
+  const net = $('#net');
+  net.className = `net ${testnet ? 'testnet' : 'mock'}`;
+  net.lastElementChild.textContent = testnet ? 'ME-400' : 'MOCK';
+
+  const anyOut = state.agents.some((a) => !LIVE.has(a.displayStatus));
+  // Forget receipts for agents that are live again (demo reset or re-registration).
+  for (const a of state.agents) if (receipts[a.agentId] && a.displayStatus === 'ACTIVE' && receipts[a.agentId].mode === 'mock') delete receipts[a.agentId];
+  saveReceipts();
+
+  $('#agent-cards').innerHTML = state.agents.map((a) => {
+    const [label, tone] = STATUS[a.displayStatus] || [a.displayStatus, 'danger'];
+    const live = LIVE.has(a.displayStatus);
+    const revoked = a.displayStatus === 'REVOKED';
+    const needsReg = testnet && a.meStatus?.reason === 'GRANT_NOT_FOUND';
     const id = esc(a.agentId);
+    const peers = state.agents.filter((x) => x.agentId !== a.agentId).map((x) => esc(x.agentId));
+    const peerText = peers.length ? `${peers.join(' and ')} stay${peers.length === 1 ? 's' : ''} online.` : '';
+    let slam = '';
+    if (revoked && !seenStamps.has(a.agentId)) { seenStamps.add(a.agentId); slam = ' slam'; }
+    const rc = receipts[a.agentId];
+    const pending = rc && rc.mode === 'testnet' && !revoked;
     return `
-      <div class="card">
-        <div style="display:flex;justify-content:space-between;align-items:center">
-          <strong style="font-size:17px">${id}</strong>
-          <span class="pill ${a.displayStatus === 'ACTIVE' ? 'ok' : isRevoked ? 'danger' : 'warn'}">${esc(a.displayStatus)}</span>
+      <article class="card agent${live ? '' : ' dim'}" data-tone="${tone}" data-agent="${id}">
+        <header class="a-head">
+          <div class="a-name"><span class="led"></span><b>${id}</b><span>${esc(String(a.grantId).toUpperCase())}</span></div>
+          <span class="chip">${live && anyOut && a.displayStatus === 'ACTIVE' ? 'Active · unaffected' : esc(label)}</span>
+        </header>
+        ${revoked ? `<div class="stamp${slam}">Revoked // ${testnet ? 'On-chain' : 'Mock'}</div>` : ''}
+        <div class="a-body">
+          <div class="figs">
+            <div class="big">${fmt(a.remainingBudget)}<small>of ${fmt(a.totalBudget)} USDT left</small></div>
+            ${wave(live)}
+          </div>
+          <dl class="facts">
+            <div><dt>PER-ORDER CAP</dt><dd>${fmt(a.perOrderCap)} USDT</dd></div>
+            <div><dt>ME REGISTRY</dt><dd>${esc(a.meStatus?.reason ?? '—')}</dd></div>
+          </dl>
+          ${revoked
+            ? (rc ? receiptHtml(a.agentId, rc) : `<p class="revoked-note">Grant revoked on the ME registry. New orders and vault spends for ${id} fail closed.</p>`)
+            : `
+              <p class="blast">Vetoing ${id} halts its OKX orders and VetoVault spends at once. ${peerText}</p>
+              ${needsReg ? `<button class="btn chain" type="button" data-kind="register" data-agent="${id}">Register ${id} grant on ME testnet</button>` : ''}
+              ${pending ? receiptHtml(a.agentId, rc) : `
+              <div class="switch${armedAgent === a.agentId ? ' armed' : ''}" data-switch="${id}">
+                <div class="track">
+                  <div class="fill"></div>
+                  <div class="track-label">SLIDE TO VETO ${id.toUpperCase()}<span>&gt;&gt;&gt;</span></div>
+                  <div class="thumb" aria-hidden="true"><svg viewBox="0 0 24 24"><path d="M6 6l12 12M18 6L6 18"/></svg></div>
+                </div>
+                <button class="guard" type="button" data-kind="arm" data-agent="${id}" aria-label="Lift safety guard to arm the veto for ${id}"><b>TAP TO LIFT SAFETY GUARD</b><small>arms the ${id} kill switch</small></button>
+              </div>
+              <button class="btn veto confirm" type="button" data-kind="revoke" data-agent="${id}">Confirm veto · revoke ${id}</button>
+              <div class="armed-row"><span>Armed. Slide or confirm.</span><button class="disarm" type="button" data-kind="disarm">Lower guard</button></div>`}`}
         </div>
-        <div class="mono" style="margin-top:8px">
-          Grant: ${esc(a.grantId)}<br>
-          Cap: ${esc(a.perOrderCap)} USDT · Remaining: ${esc(a.remainingBudget)}/${esc(a.totalBudget)} USDT<br>
-          ME Registry: ${esc(a.meStatus.reason)}<br>
-          Impact: Revoking stops new orders &amp; VetoVault spends for <strong>${id}</strong> only. Peer agents keep running.
-        </div>
-        ${needsReg ? `<button class="secondary" data-kind="register" data-agent="${id}">Register ${id} Grant on ME Testnet</button>` : ''}
-        <button class="veto" ${isRevoked ? 'disabled' : ''} data-kind="revoke" data-agent="${id}">
-          ${isRevoked ? `${id} Revoked` : `VETO · Revoke ${id}`}
-        </button>
-      </div>`;
+      </article>`;
   }).join('');
 }
 
-document.getElementById('agent-cards').addEventListener('click', (event) => {
+async function loadState(force = false) {
+  const res = await fetch('/api/state');
+  if (!res.ok) throw new Error(`State unavailable (HTTP ${res.status})`);
+  const data = await res.json();
+  serverState = data;
+  if (offlineShown) { offlineShown = false; $('#log').hidden = true; }
+  const key = JSON.stringify(data) + JSON.stringify(receipts);
+  // Don't rebuild cards under a finger: skip while a switch is armed or a request runs.
+  if (!force && (key === lastKey || armedAgent || busy)) return;
+  lastKey = key;
+  render();
+}
+
+function arm(agentId) {
+  armedAgent = agentId;
+  document.querySelectorAll('[data-switch]').forEach((s) => s.classList.toggle('armed', s.dataset.switch === agentId));
+  navigator.vibrate?.(12);
+  clearTimeout(armTimer);
+  armTimer = setTimeout(disarm, 12000);
+}
+function disarm() {
+  armedAgent = null;
+  clearTimeout(armTimer);
+  document.querySelectorAll('[data-switch].armed').forEach((s) => s.classList.remove('armed'));
+}
+
+async function fire(agentId) {
+  if (busy) return;
+  busy = true;
+  clearTimeout(armTimer);
+  navigator.vibrate?.([25, 40, 85]);
+  const sw = document.querySelector(`[data-switch="${CSS.escape(agentId)}"]`);
+  sw?.classList.add('firing');
+  try {
+    await signTemplateTx(agentId, 'revoke');
+  } catch (e) {
+    logStatus('Error: ' + esc(e.message), 'red');
+  } finally {
+    busy = false;
+    armedAgent = null;
+    await loadState(true).catch(() => {});
+  }
+}
+
+// ---- slide gesture (pointer events cover touch, pen and mouse)
+let drag = null;
+document.addEventListener('pointerdown', (e) => {
+  const thumb = e.target.closest('.thumb');
+  if (!thumb || busy) return;
+  const sw = thumb.closest('[data-switch]');
+  if (!sw?.classList.contains('armed')) return;
+  const track = thumb.parentElement;
+  drag = { thumb, track, sw, x0: e.clientX, max: track.clientWidth - thumb.offsetWidth - 10, dx: 0 };
+  thumb.classList.remove('snap');
+  thumb.setPointerCapture(e.pointerId);
+  clearTimeout(armTimer);
+  e.preventDefault();
+});
+document.addEventListener('pointermove', (e) => {
+  if (!drag) return;
+  drag.dx = Math.max(0, Math.min(drag.max, e.clientX - drag.x0));
+  drag.thumb.style.transform = `translateX(${drag.dx}px)`;
+  $('.fill', drag.track).style.width = `${drag.dx + drag.thumb.offsetWidth}px`;
+});
+function endDrag() {
+  if (!drag) return;
+  const d = drag;
+  drag = null;
+  if (d.dx >= d.max * 0.92) {
+    d.thumb.style.transform = `translateX(${d.max}px)`;
+    fire(d.sw.dataset.switch);
+  } else {
+    d.thumb.classList.add('snap');
+    d.thumb.style.transform = '';
+    $('.fill', d.track).style.width = '0';
+    armTimer = setTimeout(disarm, 12000);
+  }
+}
+document.addEventListener('pointerup', endDrag);
+document.addEventListener('pointercancel', endDrag);
+
+document.addEventListener('click', async (event) => {
+  const cp = event.target.closest('[data-copy]');
+  if (cp) {
+    try { await navigator.clipboard.writeText(cp.dataset.copy); } catch {}
+    cp.style.color = 'var(--ok)';
+    setTimeout(() => { cp.style.color = ''; }, 1000);
+    return;
+  }
   const btn = event.target.closest('button[data-kind]');
   if (!btn || btn.disabled) return;
-  btn.disabled = true; // one wallet prompt per tap
-  signTemplateTx(btn.dataset.agent, btn.dataset.kind)
-    .catch((e) => logStatus('Error: ' + esc(e.message)))
-    .finally(() => { btn.disabled = false; });
+  const { kind, agent } = btn.dataset;
+  if (kind === 'arm') return arm(agent);
+  if (kind === 'disarm') return disarm();
+  if (kind === 'revoke') return fire(agent);
+  if (kind === 'register') {
+    btn.disabled = true; // one wallet prompt per tap
+    busy = true;
+    try { await signTemplateTx(agent, 'register'); }
+    catch (e) { logStatus('Error: ' + esc(e.message), 'red'); }
+    finally { busy = false; btn.disabled = false; }
+  }
 });
-document.getElementById('btn-connect').onclick = () => ensureMeChain().catch((e) => logStatus('Error: ' + esc(e.message)));
-loadState().catch((e) => {
-  const pill = document.getElementById('net-pill');
-  pill.textContent = 'API OFFLINE';
-  pill.className = 'pill danger';
-  logStatus('Error: ' + esc(e.message));
+
+$('#btn-connect').addEventListener('click', async () => {
+  const btn = $('#btn-connect');
+  btn.disabled = true;
+  try { await ensureMeChain(); }
+  catch (e) { logStatus('Error: ' + esc(e.message), 'red'); }
+  finally { btn.disabled = false; }
 });
+
+// Non-overlapping, tab-aware polling so a veto signed elsewhere shows up here.
+let pollTimer = 0;
+function poll() {
+  clearTimeout(pollTimer);
+  loadState()
+    .catch((e) => {
+      const net = $('#net');
+      net.className = 'net offline';
+      net.lastElementChild.textContent = 'OFFLINE';
+      logStatus('API offline: ' + esc(e.message), 'red');
+      offlineShown = true;
+      lastKey = '';
+    })
+    .finally(() => { if (!document.hidden) pollTimer = setTimeout(poll, POLL_MS); });
+}
+document.addEventListener('visibilitychange', () => { if (document.hidden) clearTimeout(pollTimer); else poll(); });
+poll();
 </script>
 </body>
 </html>
