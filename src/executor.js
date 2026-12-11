@@ -209,7 +209,14 @@ export class VetoExecutor {
       return { decision: 'BLOCKED', reason: outflow.ruleCode, executed: false };
     }
 
-    // 3. Verify live grant revision & revocation status on ME Network (fail-closed)
+    // 3. Reject malformed amounts before any budget arithmetic. NaN, strings or
+    //    negatives would otherwise slip past every `>` comparison below and
+    //    corrupt (or inflate) the shared budget for all later orders.
+    if (typeof order.amount !== 'number' || !Number.isFinite(order.amount) || order.amount <= 0) {
+      return { decision: 'BLOCKED', reason: 'INVALID_AMOUNT', executed: false };
+    }
+
+    // 4. Verify live grant revision & revocation status on ME Network (fail-closed)
     const claimedRevision = order.claimedRevision ?? m.revision;
     const meStatus = await this.me.isGrantActive(m.grantId, claimedRevision, m.mandateHash);
     if (!meStatus.active) {
@@ -231,12 +238,12 @@ export class VetoExecutor {
       };
     }
 
-    // 4. Local pause state check
+    // 5. Local pause state check
     if (s.status !== 'active') {
       return { decision: 'BLOCKED', reason: 'AGENT_PAUSED', executed: false };
     }
 
-    // 5. Venue & asset scope checks
+    // 6. Venue & asset scope checks
     if (!m.allowedVenues.includes(order.venue)) {
       return { decision: 'BLOCKED', reason: 'VENUE_NOT_ALLOWED', executed: false };
     }
@@ -244,7 +251,7 @@ export class VetoExecutor {
       return { decision: 'BLOCKED', reason: 'ASSET_NOT_ALLOWED', executed: false };
     }
 
-    // 6. Risk-reducing spot sales / closes allowed even when budget is exhausted
+    // 7. Risk-reducing spot sales / closes allowed even when budget is exhausted
     const isReduction = Boolean(order.reduceOnly || order.action === 'SELL');
     if (!isReduction) {
       if (s.spent + order.amount > m.totalBudget) {
@@ -252,7 +259,7 @@ export class VetoExecutor {
       }
     }
 
-    // 7. Single-use exception & per-order cap check
+    // 8. Single-use exception & per-order cap check
     const overCap = !isReduction && order.amount > m.perOrderCap;
     let usedException = false;
     if (overCap) {
@@ -273,13 +280,13 @@ export class VetoExecutor {
       usedException = true;
     }
 
-    // 8. Mode check: removed key requires explicit per-order confirmation
+    // 9. Mode check: removed key requires explicit per-order confirmation
     if (!s.keyInserted && !order.confirmedByOwner && !usedException) {
       s.pendingOrders.set(order.orderId, { order, overCap: false, revision: m.revision });
       return { decision: 'HELD', reason: 'PER_ORDER_CONFIRMATION_REQUIRED', executed: false };
     }
 
-    // 9. Execute through venue adapter (OKX Spot handoff or ME VetoVault)
+    // 10. Execute through venue adapter (OKX Spot handoff or ME VetoVault)
     let venueReceipt = null;
     if (order.venue === 'ME_VAULT' && typeof this.me.vaultExecuteSpend === 'function') {
       venueReceipt = this.me.vaultExecuteSpend({
@@ -327,48 +334,51 @@ export class VetoExecutor {
    * Snapshot state for the Desktop Console & Mobile Revoke Web UI.
    */
   async getSnapshot() {
-    const agents = [];
-    for (const [agentId, s] of this.sessions.entries()) {
-      const m = s.mandate;
-      const meCheck = await this.me.isGrantActive(m.grantId, m.revision, m.mandateHash);
-      let displayStatus = 'ACTIVE';
-      if (meCheck.reason === 'GRANT_REVOKED') displayStatus = 'REVOKED';
-      else if (!meCheck.active) displayStatus = 'BLOCKED';
-      else if (s.status === 'paused') displayStatus = 'PAUSED';
-      else if (s.pendingOrders.size > 0) displayStatus = 'HELD';
-      else if (!s.keyInserted) displayStatus = 'PER_ORDER';
+    // Agents are independent and each needs up to two ME reads; against live RPC
+    // these are network round-trips, so issue them all concurrently instead of
+    // serially (2 agents x 2 reads used to cost 4+ sequential RPC latencies).
+    const hasGetGrant = typeof this.me.getGrant === 'function';
+    const agents = await Promise.all(
+      [...this.sessions.entries()].map(async ([agentId, s]) => {
+        const m = s.mandate;
+        const [meCheck, onChainGrant] = await Promise.all([
+          this.me.isGrantActive(m.grantId, m.revision, m.mandateHash),
+          hasGetGrant ? this.me.getGrant(m.grantId) : null,
+        ]);
+        let displayStatus = 'ACTIVE';
+        if (meCheck.reason === 'GRANT_REVOKED') displayStatus = 'REVOKED';
+        else if (!meCheck.active) displayStatus = 'BLOCKED';
+        else if (s.status === 'paused') displayStatus = 'PAUSED';
+        else if (s.pendingOrders.size > 0) displayStatus = 'HELD';
+        else if (!s.keyInserted) displayStatus = 'PER_ORDER';
 
-      const agentIncidents = this.incidents.filter((item) => item.agentId === agentId);
-      const lastIncident = agentIncidents.length > 0 ? agentIncidents.at(-1) : null;
-      const onChainGrant =
-        typeof this.me.getGrant === 'function' ? await this.me.getGrant(m.grantId) : null;
-
-      agents.push({
-        agentId,
-        grantId: m.grantId,
-        grantIdBytes32: m.grantIdBytes32,
-        owner: m.owner,
-        ownerMeId: m.ownerMeId,
-        revision: m.revision,
-        mandateHash: m.mandateHash,
-        toolsSha256: m.toolsSha256 ?? null,
-        perOrderCap: m.perOrderCap,
-        totalBudget: m.totalBudget,
-        spent: s.spent,
-        remainingBudget: m.totalBudget - s.spent,
-        keyInserted: s.keyInserted,
-        localStatus: s.status,
-        meStatus: meCheck,
-        onChainGrant,
-        lastIncident,
-        displayStatus,
-        pendingOrders: [...s.pendingOrders.values()].map((entry) => ({
-          ...entry.order,
-          overCap: entry.overCap,
-          heldRevision: entry.revision,
-        })),
-      });
-    }
+        return {
+          agentId,
+          grantId: m.grantId,
+          grantIdBytes32: m.grantIdBytes32,
+          owner: m.owner,
+          ownerMeId: m.ownerMeId,
+          revision: m.revision,
+          mandateHash: m.mandateHash,
+          toolsSha256: m.toolsSha256 ?? null,
+          perOrderCap: m.perOrderCap,
+          totalBudget: m.totalBudget,
+          spent: s.spent,
+          remainingBudget: m.totalBudget - s.spent,
+          keyInserted: s.keyInserted,
+          localStatus: s.status,
+          meStatus: meCheck,
+          onChainGrant,
+          lastIncident: this.incidents.findLast((item) => item.agentId === agentId) ?? null,
+          displayStatus,
+          pendingOrders: [...s.pendingOrders.values()].map((entry) => ({
+            ...entry.order,
+            overCap: entry.overCap,
+            heldRevision: entry.revision,
+          })),
+        };
+      }),
+    );
 
     return {
       agents,

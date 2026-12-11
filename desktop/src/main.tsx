@@ -1,13 +1,18 @@
 import { createRoot } from 'react-dom/client';
-import { useEffect, useRef, useState } from 'react';
+import { lazy, Suspense, useEffect, useRef, useState } from 'react';
 import { enableProtection, type Budget } from './session';
 import LaunchScreen from './LaunchScreen';
-import Overview from './Overview';
 import { RIPPLE_DURATION_MS } from './DotGridBackground';
 import './glass.css';
 import './style.css';
 
 type Phase = 'idle' | 'arming' | 'active' | 'leaving' | 'home';
+
+// The overview (budget card, select, slider, popups, NumberFlow) is only shown
+// after protection is enabled, so keep it out of the launch-screen bundle and
+// prefetch it while the user is still on the launch screen.
+const loadOverview = () => import('./Overview');
+const Overview = lazy(loadOverview);
 
 function App() {
   const [phase, setPhase] = useState<Phase>('idle');
@@ -15,6 +20,17 @@ function App() {
   const [error, setError] = useState<string | null>(null);
   const starting = useRef<Promise<void> | null>(null);
   const pressedAt = useRef(0);
+
+  useEffect(() => {
+    const prefetch = () => { void loadOverview(); };
+    // WKWebView (Safari < 18) has no requestIdleCallback.
+    if (typeof window.requestIdleCallback === 'function') {
+      const id = window.requestIdleCallback(prefetch, { timeout: 1500 });
+      return () => window.cancelIdleCallback(id);
+    }
+    const id = window.setTimeout(prefetch, 300);
+    return () => window.clearTimeout(id);
+  }, []);
 
   useEffect(() => {
     if (phase !== 'active' && phase !== 'leaving') return;
@@ -37,6 +53,7 @@ function App() {
   function start(): Promise<void> {
     if (starting.current) return starting.current;
     pressedAt.current = performance.now();
+    void loadOverview();
     setError(null);
     setPhase('arming');
     const request = enableProtection().then(result => {
@@ -55,7 +72,9 @@ function App() {
   return (
     <div className="app-frame" data-phase={phase}>
       {(phase === 'leaving' || phase === 'home') && session &&
-        <Overview initial={session} ready={phase === 'home'} />}
+        <Suspense fallback={null}>
+          <Overview initial={session} ready={phase === 'home'} />
+        </Suspense>}
       {phase !== 'home' &&
         <div className="startup-layer" inert={phase === 'leaving'}>
           <LaunchScreen phase={phase} onEnable={start} error={error} />

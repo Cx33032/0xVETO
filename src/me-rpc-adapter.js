@@ -8,9 +8,16 @@ const __dirname = dirname(fileURLToPath(import.meta.url));
 const REGISTRY_ABI_PATH = resolve(__dirname, '..', 'abi', 'VetoMandateRegistry.json');
 const VAULT_ABI_PATH = resolve(__dirname, '..', 'abi', 'VetoVault.json');
 
+// Selectors never change at runtime; parse each ABI artifact once instead of
+// re-reading and re-parsing ~20 KB of JSON on every encode call.
+const selectorCache = new Map();
 function loadSelectors(path) {
-  const raw = JSON.parse(readFileSync(path, 'utf8'));
-  return raw.methodIdentifiers;
+  let selectors = selectorCache.get(path);
+  if (!selectors) {
+    selectors = JSON.parse(readFileSync(path, 'utf8')).methodIdentifiers;
+    selectorCache.set(path, selectors);
+  }
+  return selectors;
 }
 
 function pad32(hexWithoutPrefix) {
@@ -227,6 +234,7 @@ export class MeRpcAdapter {
     registryAddress,
     vaultAddress = null,
     timeoutMs = 6000,
+    chainIdTtlMs = 30_000,
     fetchImpl = fetch,
   } = {}) {
     if (!registryAddress) {
@@ -237,6 +245,9 @@ export class MeRpcAdapter {
     this.vaultAddress = vaultAddress;
     this.timeoutMs = timeoutMs;
     this.fetchImpl = fetchImpl;
+    this.chainIdTtlMs = chainIdTtlMs;
+    this._chainVerifiedUntil = 0;
+    this._chainCheck = null;
     this.fallbackLocal = new MeNetworkAdapter();
   }
 
@@ -268,10 +279,31 @@ export class MeRpcAdapter {
     return Number(BigInt(hex));
   }
 
+  /**
+   * Fail-closed chain identity guard shared by every read. Only a successful
+   * match against chain 400 is cached (for `chainIdTtlMs`), so a dashboard poll
+   * no longer pays an extra `eth_chainId` round-trip per read, while a wrong or
+   * unreachable chain is re-checked on every call. Concurrent callers share one
+   * in-flight request. Returns null when verified, otherwise the mismatched id.
+   */
+  async _assertMeChain() {
+    if (Date.now() < this._chainVerifiedUntil) return null;
+    this._chainCheck ??= this.getChainId().finally(() => {
+      this._chainCheck = null;
+    });
+    const chainId = await this._chainCheck;
+    if (chainId !== ME_TESTNET_CONFIG.evmChainId) {
+      this._chainVerifiedUntil = 0;
+      return chainId;
+    }
+    this._chainVerifiedUntil = Date.now() + this.chainIdTtlMs;
+    return null;
+  }
+
   async getGrant(grantId) {
     try {
-      const chainId = await this.getChainId();
-      if (chainId !== ME_TESTNET_CONFIG.evmChainId) {
+      const chainId = await this._assertMeChain();
+      if (chainId !== null) {
         return { ok: false, reason: 'ME_CHAIN_MISMATCH', chainId, source: 'me-testnet-rpc' };
       }
       const data = encodeGrantsCall(grantId);
@@ -297,8 +329,8 @@ export class MeRpcAdapter {
       return { ok: false, reason: 'VAULT_NOT_CONFIGURED', source: 'me-testnet-rpc' };
     }
     try {
-      const chainId = await this.getChainId();
-      if (chainId !== ME_TESTNET_CONFIG.evmChainId) {
+      const chainId = await this._assertMeChain();
+      if (chainId !== null) {
         return { ok: false, reason: 'ME_CHAIN_MISMATCH', chainId, source: 'me-testnet-rpc' };
       }
       const calls = [
@@ -341,8 +373,8 @@ export class MeRpcAdapter {
       return { ok: false, wouldRevert: true, reason: 'VAULT_NOT_CONFIGURED', source: 'me-testnet-rpc' };
     }
     try {
-      const chainId = await this.getChainId();
-      if (chainId !== ME_TESTNET_CONFIG.evmChainId) {
+      const chainId = await this._assertMeChain();
+      if (chainId !== null) {
         return { ok: false, wouldRevert: true, reason: 'ME_CHAIN_MISMATCH', chainId, source: 'me-testnet-rpc' };
       }
       const data = encodeVaultExecuteSpendCall({
@@ -369,8 +401,8 @@ export class MeRpcAdapter {
 
   async isGrantActive(grantId, expectedRevision, expectedMandateHash) {
     try {
-      const chainId = await this.getChainId();
-      if (chainId !== ME_TESTNET_CONFIG.evmChainId) {
+      const chainId = await this._assertMeChain();
+      if (chainId !== null) {
         return { active: false, reason: 'ME_CHAIN_MISMATCH', chainId, source: 'me-testnet-rpc' };
       }
       const data = encodeIsGrantActiveCall(grantId, expectedRevision, expectedMandateHash);
