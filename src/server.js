@@ -263,6 +263,10 @@ export function createVetoServer(options = {}) {
         return sendHtml(res, resolve(ROOT, 'web', 'showcase.html'));
       }
 
+      if (req.method === 'GET' && path === '/motion') {
+        return sendHtml(res, resolve(ROOT, 'docs', 'demo-motion.html'));
+      }
+
       if (req.method === 'GET' && path === '/api/audit/export') {
         const snapshot = await runtime.executor.getSnapshot();
         return sendJson(res, 200, {

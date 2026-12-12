@@ -10,7 +10,7 @@
    - **奖金发放钱包（官方要求）**：一定发往报名时填写的**队长 ME ID 所绑定的钱包**；提交表单也必须使用报名时的 Team Name 和队长 ME ID。
    - **测试网开发与撤权钱包（联调用）**：**不需要必须是队长**。任何人领到测试网 `MEC` 都可以部署合约和测金库。但要注意：`VetoMandateRegistry.sol` 的 `revokeGrant()` 校验 `onlyOwner`——因此**给 Chris 手机测试用的那份授权，必须用 Chris 手机测试钱包的地址调用 `registerGrant()`（或由他在手机页签发）**，他才能在手机上亲手撤权。
 2. **TAP-15（`toolsSha256` 工具防篡改）要不要改 Solidity 合约？**
-   - **不需要改合约 ABI**。本地 [src/mandate.js](https://github.com/mia03ther/0xVETO/blob/main/src/mandate.js) 已把 `toolsSha256` 拼进 `mandateHash` 原像，并在 [src/mcp-guard.js](https://github.com/mia03ther/0xVETO/blob/main/src/mcp-guard.js) 本地强制检查隐形 Unicode 字符与 `TOOLS_CHANGED`。合约结构零改动，Harry 和 Chris 可直接用现有 `abi/*.json` 开工。
+   - **不需要改合约 ABI**。本地 [src/mandate.js](https://github.com/Cx33032/0xVETO/blob/main/src/mandate.js) 已把 `toolsSha256` 拼进 `mandateHash` 原像，并在 [src/mcp-guard.js](https://github.com/Cx33032/0xVETO/blob/main/src/mcp-guard.js) 本地强制检查隐形 Unicode 字符与 `TOOLS_CHANGED`。合约结构零改动，Harry 和 Chris 可直接用现有 `abi/*.json` 开工。
 
 ---
 

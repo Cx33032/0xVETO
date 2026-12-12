@@ -44,7 +44,7 @@ npm start
 # 2. Run automated unit & HTTP API tests
 npm test
 
-# 3. Start local HTTP API + live Web Operator Console (http://127.0.0.1:8787/), Mobile VETO (/mobile) & judge showcase (/showcase)
+# 3. Start local HTTP API + live Web Operator Console (http://127.0.0.1:8787/), Mobile VETO (/mobile), judge showcase (/showcase) & 1080p motion deck (/motion)
 npm run server
 
 # 4. Run the Utility vs. Security evaluation benchmark & three-way handoff check
@@ -68,6 +68,9 @@ npm run export:abi
 cp .env.example .env   # Fill DEPLOYER_PRIVATE_KEY (never commit .env!)
 npm run deploy:testnet
 npm run register:grant
+
+# Run the automated 7-step live Chain 400 E2E verification & append tx hashes to docs/RUN_RECORDS.md
+npm run e2e:testnet -- --write-records
 ```
 
 ---
@@ -81,6 +84,8 @@ npm run register:grant
 - **中文产品手册与设计对照**: [docs/PRODUCT_HANDBOOK_ZH.md](docs/PRODUCT_HANDBOOK_ZH.md)
 - **中文 6 人协同 Workflow（12/6–12/21）**: [docs/TEAM_WORKFLOW_ZH.md](docs/TEAM_WORKFLOW_ZH.md)
 - **ME Network Integration Guide**: [docs/ME_INTEGRATION.md](docs/ME_INTEGRATION.md)
+- **HARBOR Submission Pack (English Form Copy)**: [docs/HARBOR_SUBMISSION_PACK.md](docs/HARBOR_SUBMISSION_PACK.md)
+- **Demo Video Storyboard, Script & SRT Subtitles**: [docs/DEMO_VIDEO_SCRIPT.md](docs/DEMO_VIDEO_SCRIPT.md) & [docs/demo-motion.html](docs/demo-motion.html)
 - **HARBOR Submission Checklist**: [docs/HARBOR_SUBMISSION_CHECKLIST.md](docs/HARBOR_SUBMISSION_CHECKLIST.md)
 - **Interactive PRD & Walkthrough**: open `docs/interactive/0xVETO.html` in a browser (preview in `docs/interactive/Preview.gif`)
 

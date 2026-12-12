@@ -19,6 +19,7 @@
     "check:deployment": "node scripts/check-deployment.mjs",
     "export:abi": "node scripts/export-abis.mjs",
     "deploy:testnet": "node scripts/deploy-me-testnet.mjs",
-    "register:grant": "node scripts/register-grant.mjs"
+    "register:grant": "node scripts/register-grant.mjs",
+    "e2e:testnet": "node scripts/run-live-testnet-e2e.mjs"
   }
 }

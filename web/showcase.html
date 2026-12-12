@@ -211,16 +211,16 @@ footer .wrap{display:flex;justify-content:space-between;gap:16px;flex-wrap:wrap}
 <body>
 <nav class="nav" aria-label="Site">
   <div class="wrap">
-    <a class="brand" href="/showcase"><svg viewBox="4 6 40 36" aria-hidden="true"><path d="M6 11h10l8 18 8-18h10L28 39h-8z" fill="#f6f1ea"/><path d="M17 9h14l-7 15z" fill="#fa4c36"/></svg>0xVETO</a>
+    <a class="brand" href="#top"><svg viewBox="4 6 40 36" aria-hidden="true"><path d="M6 11h10l8 18 8-18h10L28 39h-8z" fill="#f6f1ea"/><path d="M17 9h14l-7 15z" fill="#fa4c36"/></svg>0xVETO</a>
     <div class="nav-links"><a href="#how">How it works</a><a href="#simulator">Simulator</a><a href="#evidence">Evidence</a></div>
     <div class="nav-end">
       <span class="live-pill" id="live-pill"><i></i><span></span></span>
-      <a class="btn sm solid" href="/">Open live console</a>
+      <a class="btn sm solid" id="nav-cta" href="/">Open live console</a>
     </div>
   </div>
 </nav>
 
-<header class="hero">
+<header class="hero" id="top">
   <div class="floor" aria-hidden="true"></div>
   <div class="wrap">
     <div class="hero-copy">
@@ -228,9 +228,10 @@ footer .wrap{display:flex;justify-content:space-between;gap:16px;flex-wrap:wrap}
       <h1>Your agent trades.<br>You hold the <em>veto</em>.</h1>
       <p class="lede">Attackers don't need to break cryptography when traders hand raw exchange keys to AI agents. 0xVETO keeps those keys behind two boundaries on your own machine and puts a kill switch for each agent on Meta Earth that the agent cannot undo.</p>
       <div class="cta">
-        <a class="btn solid" href="/">Launch live operator console</a>
+        <a class="btn solid" id="hero-cta" href="/">Launch live operator console</a>
         <a class="btn chain" href="https://www.explorer-testnet.me/address/0xC6d2259f31ea737878DA7F76e3187162A7a18295" target="_blank" rel="noopener">Verify ME testnet contracts ↗</a>
       </div>
+      <p id="static-hint" style="display:none;margin:14px auto 0;font:400 12px var(--mono);color:var(--muted)">Static preview mode · Run <code style="color:var(--ink)">git clone https://github.com/Cx33032/0xVETO &amp;&amp; cd 0xVETO &amp;&amp; npm run server</code> for the live executor.</p>
     </div>
 
     <div class="exhibits">
@@ -372,7 +373,7 @@ footer .wrap{display:flex;justify-content:space-between;gap:16px;flex-wrap:wrap}
 <footer>
   <div class="wrap">
     <span>0xVETO · Meta Earth Hackathon 2026 · HARBOR · Track 04: AI &amp; Trust Infrastructure</span>
-    <span><a href="/">Console</a> · <a href="/mobile">Mobile kill switch</a></span>
+    <span id="footer-links"><a href="/">Console</a> · <a href="/mobile">Mobile kill switch</a> · <a href="/motion">Motion deck</a></span>
   </div>
 </footer>
 
@@ -392,12 +393,27 @@ $$('.exhibit').forEach((ex) => ex.addEventListener('click', () => {
 document.addEventListener('keydown', (e) => { if (e.key === 'Escape') $$('.exhibit').forEach((x) => x.setAttribute('aria-expanded', 'false')); });
 
 // Executor status, when this page is served by the local executor.
+// When hosted statically (GitHub Pages / Vercel), adapt CTAs cleanly so no link 404s.
+function setStaticMode() {
+  const pill = $('#live-pill');
+  pill.className = 'live-pill on testnet';
+  pill.lastElementChild.textContent = 'ME CHAIN 400 · LIVE CONTRACTS';
+  const heroCta = $('#hero-cta');
+  const navCta = $('#nav-cta');
+  if (heroCta) { heroCta.href = '#simulator'; heroCta.textContent = 'Try interactive simulator ↓'; }
+  if (navCta) { navCta.href = '#simulator'; navCta.textContent = 'Interactive simulator'; }
+  const hint = $('#static-hint');
+  if (hint) hint.style.display = 'block';
+  const fl = $('#footer-links');
+  if (fl) fl.innerHTML = '<a href="https://github.com/Cx33032/0xVETO" target="_blank" rel="noopener">GitHub ↗</a> · <a href="demo-motion.html">Motion deck</a> · <a href="#evidence">ME Chain 400 proofs</a>';
+}
+
 fetch('/api/health').then((r) => (r.ok ? r.json() : null)).then((h) => {
-  if (!h) return;
+  if (!h || !h.ok) return setStaticMode();
   const pill = $('#live-pill');
   pill.className = `live-pill on ${h.meMode === 'testnet' ? 'testnet' : 'mock'}`;
   pill.lastElementChild.textContent = h.meMode === 'testnet' ? 'EXECUTOR · ME-400' : 'EXECUTOR · MOCK';
-}).catch(() => {});
+}).catch(setStaticMode);
 
 // ---- simulator (client-side illustration)
 const TONE = { ok: 'var(--ok)', warn: 'var(--warn)', danger: 'var(--red)' };

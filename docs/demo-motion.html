@@ -1,0 +1,418 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<meta name="color-scheme" content="dark">
+<title>0xVETO — 1080p Motion Graphics Studio Deck</title>
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Space+Grotesk:wght@400;500;600;700&family=Space+Mono:wght@400;700&display=swap">
+<style>
+:root{
+  --bg0:#050505;--bg:#080708;--s1:#121114;--s2:#1a181d;
+  --line:rgba(246,240,230,.12);--line-hard:rgba(246,240,230,.24);
+  --ink:#f6f0e6;--ink2:#cfc7bd;--muted:#9f9893;--faint:#66605c;
+  --red:#fa4c36;--ok:#7ee0a0;--warn:#f0ad56;--chain:#b99cff;
+  --paper:#f3f3e7;--paper-ink:#1d1b17;
+  --sans:"Space Grotesk",-apple-system,BlinkMacSystemFont,"Segoe UI",sans-serif;
+  --mono:"Space Mono","SFMono-Regular",Consolas,monospace;
+  --ease:cubic-bezier(.2,.78,.22,1);
+}
+*{box-sizing:border-box}
+html,body{margin:0;width:100vw;height:100vh;overflow:hidden;background:var(--bg);color:var(--ink);font:16px/1.5 var(--sans);font-variant-numeric:tabular-nums;-webkit-font-smoothing:antialiased}
+body{
+  background:
+    radial-gradient(ellipse 65% 320px at 50% -80px,#990f2866,transparent 72%),
+    radial-gradient(circle at 1px 1px,rgba(246,240,230,.07) 1px,transparent 1.2px) 0 0/28px 28px,
+    var(--bg);
+}
+
+/* Perspective floor */
+.floor{
+  position:fixed;left:-25%;right:-25%;bottom:-12%;height:48%;pointer-events:none;z-index:0;
+  transform:perspective(560px) rotateX(66deg);transform-origin:50% 100%;
+  background:
+    linear-gradient(rgba(246,240,230,.085) 1px,transparent 1px) 0 0/64px 64px,
+    linear-gradient(90deg,rgba(246,240,230,.085) 1px,transparent 1px) 0 0/64px 64px;
+  -webkit-mask:radial-gradient(ellipse 58% 75% at 50% 75%,#000 18%,transparent 76%);
+          mask:radial-gradient(ellipse 58% 75% at 50% 75%,#000 18%,transparent 76%);
+}
+
+/* Stage frame */
+.stage{position:relative;z-index:2;width:100vw;height:100vh;display:grid;place-items:center;padding:48px 64px}
+.ret{position:fixed;width:18px;height:18px;border:0 solid var(--line-hard);pointer-events:none;z-index:5}
+.ret.tl{top:22px;left:22px;border-top-width:1.5px;border-left-width:1.5px}
+.ret.tr{top:22px;right:22px;border-top-width:1.5px;border-right-width:1.5px}
+.ret.bl{bottom:22px;left:22px;border-bottom-width:1.5px;border-left-width:1.5px}
+.ret.br{bottom:22px;right:22px;border-bottom-width:1.5px;border-right-width:1.5px}
+
+.scene{
+  position:absolute;inset:48px 64px;display:flex;flex-direction:column;align-items:center;justify-content:center;
+  opacity:0;transform:translateY(18px) scale(.985);pointer-events:none;
+  transition:opacity .55s var(--ease),transform .55s var(--ease);
+}
+.scene.active{opacity:1;transform:none;pointer-events:auto}
+
+.kicker{display:inline-flex;align-items:center;gap:10px;font:700 13px var(--mono);letter-spacing:.12em;text-transform:uppercase;color:var(--muted);padding:7px 14px;border:1px solid var(--line);border-radius:99px;background:rgba(18,17,20,.7)}
+.kicker i{width:8px;height:8px;background:var(--chain);transform:rotate(45deg)}
+.kicker.red i{background:var(--red)}
+.kicker.ok i{background:var(--ok)}
+
+h1{font-size:clamp(54px,6.4vw,96px);line-height:.98;letter-spacing:-.055em;margin:20px 0 18px;text-align:center;font-weight:700}
+h1 em{font-style:normal;color:var(--red)}
+h2{font-size:clamp(38px,4.2vw,62px);line-height:1.04;letter-spacing:-.048em;margin:16px 0 14px;text-align:center;font-weight:700}
+.sub{font-size:clamp(18px,1.5vw,23px);color:var(--ink2);max-width:60ch;text-align:center;margin:0;line-height:1.5}
+
+/* Scene 1: Contrast cards */
+.versus{display:grid;grid-template-columns:1fr auto 1fr;align-items:center;gap:28px;margin-top:42px;width:min(1060px,92vw)}
+.vcard{background:var(--s1);border:1px solid var(--line);border-radius:16px;padding:28px 30px;position:relative;overflow:hidden}
+.vcard.threat{border-color:rgba(250,76,54,.45);background:linear-gradient(160deg,rgba(250,76,54,.1),var(--s1) 60%)}
+.vcard small{font:700 11.5px var(--mono);letter-spacing:.08em;color:var(--muted);text-transform:uppercase}
+.vcard.threat small{color:var(--red)}
+.vcard .big{font:700 clamp(34px,3.2vw,48px)/1.1 var(--mono);letter-spacing:-.04em;margin:10px 0 8px}
+.vcard p{margin:0;color:var(--muted);font-size:15.5px}
+.vs-badge{font:700 14px var(--mono);color:var(--faint);letter-spacing:.1em}
+
+/* Scene 2: Live Animated Dual-Boundary Pipeline */
+.pipe-card{
+  margin-top:34px;width:min(1260px,92vw);border:1px solid var(--line-hard);border-radius:18px;padding:42px 36px 28px;position:relative;
+  background:
+    linear-gradient(rgba(246,240,230,.05) 1px,transparent 1px) 0 0/100px 100px,
+    linear-gradient(90deg,rgba(246,240,230,.05) 1px,transparent 1px) 0 0/100px 100px,
+    #0d0c0f;
+  box-shadow:0 30px 90px rgba(0,0,0,.65);
+}
+.nodes{position:relative;display:grid;grid-template-columns:repeat(5,1fr);gap:14px;align-items:start}
+.track{position:absolute;left:10%;right:10%;top:36px;height:2px;background:repeating-linear-gradient(90deg,var(--line-hard) 0 8px,transparent 8px 15px)}
+.packet{
+  position:absolute;top:28px;left:10%;width:18px;height:18px;border-radius:50%;background:var(--red);
+  box-shadow:0 0 0 8px rgba(250,76,54,.24),0 0 28px var(--red);z-index:4;opacity:0;
+}
+.scene.active .packet{animation:attack-bounce 3.6s var(--ease) infinite}
+@keyframes attack-bounce{
+  0%{left:10%;opacity:0;background:var(--red);box-shadow:0 0 0 6px rgba(250,76,54,.25),0 0 22px var(--red)}
+  10%{opacity:1}
+  30%{left:27.5%;background:var(--red)}
+  34%{left:24%;background:var(--red)}
+  44%{left:16%;opacity:0}
+  52%{left:10%;opacity:0;background:var(--ok);box-shadow:0 0 0 6px rgba(126,224,160,.25),0 0 22px var(--ok)}
+  60%{opacity:1}
+  92%{left:89%;opacity:1;background:var(--ok)}
+  100%{left:89%;opacity:0;background:var(--ok)}
+}
+.nd{display:flex;flex-direction:column;align-items:center;text-align:center;position:relative;z-index:2}
+.nd-box{width:72px;height:72px;border-radius:16px;background:var(--s2);border:1.5px solid var(--line-hard);display:grid;place-items:center;position:relative}
+.nd-box svg{width:32px;height:32px;fill:none;stroke:var(--ink);stroke-width:1.6;stroke-linecap:round;stroke-linejoin:round}
+.nd.b1 .nd-box{border-color:rgba(250,76,54,.65);box-shadow:0 0 28px rgba(250,76,54,.18)}
+.nd.me .nd-box{border-color:rgba(185,156,255,.65);box-shadow:0 0 28px rgba(185,156,255,.18)}
+.nd.me .nd-box svg{stroke:var(--chain)}
+.nd b{font:700 13px var(--mono);color:var(--muted);margin-top:14px;letter-spacing:.08em}
+.nd.b1 b{color:var(--red)} .nd.me b{color:var(--chain)}
+.nd span{font-size:17px;font-weight:600;margin-top:3px}
+.nd small{font:400 12.5px var(--mono);color:var(--muted);margin-top:5px}
+.pipe-caption{margin-top:32px;padding-top:18px;border-top:1px solid var(--line);display:flex;justify-content:space-between;gap:20px;font:400 14px var(--mono);color:var(--ink2)}
+.pill{display:inline-flex;align-items:center;gap:8px;padding:6px 12px;border-radius:6px;border:1px solid var(--line)}
+.pill.red{color:#ff9c8c;border-color:rgba(250,76,54,.45);background:rgba(250,76,54,.08)}
+.pill.ok{color:var(--ok);border-color:rgba(126,224,160,.4);background:rgba(126,224,160,.08)}
+
+/* Scene 3: Swivel Physical USB-C Key */
+.key-stage{margin-top:36px;display:grid;grid-template-columns:1.15fr .85fr;gap:32px;width:min(1140px,92vw);align-items:center}
+.hardware-box{background:var(--s1);border:1px solid var(--line-hard);border-radius:20px;padding:42px 36px;display:flex;flex-direction:column;align-items:center;gap:24px;position:relative}
+.key-svg{width:100%;max-width:480px;height:auto;overflow:visible}
+.key-plug{transition:transform .7s var(--ease)}
+.scene.active .key-plug{animation:key-cycle 5s var(--ease) infinite}
+@keyframes key-cycle{
+  0%,38%{transform:translateX(0)}
+  50%,86%{transform:translateX(76px)}
+  100%{transform:translateX(0)}
+}
+.key-led{fill:var(--ok)}
+.scene.active .key-led{animation:led-cycle 5s steps(1) infinite}
+@keyframes led-cycle{
+  0%,44%{fill:#7ee0a0}
+  45%,93%{fill:#f0ad56}
+  100%{fill:#7ee0a0}
+}
+.key-states{display:grid;gap:14px}
+.kstate{background:var(--s1);border:1px solid var(--line);border-radius:14px;padding:20px 22px}
+.kstate.warn{border-color:rgba(240,173,86,.45);background:rgba(240,173,86,.06)}
+.kstate b{font:700 12px var(--mono);letter-spacing:.08em;text-transform:uppercase;display:block;margin-bottom:6px}
+.kstate.ok b{color:var(--ok)} .kstate.warn b{color:var(--warn)}
+.kstate h3{margin:0 0 6px;font-size:21px;letter-spacing:-.02em}
+.kstate p{margin:0;color:var(--muted);font-size:15px}
+
+/* Scene 4: Mobile VETO & Blast Radius = 1 */
+.veto-stage{margin-top:34px;display:grid;grid-template-columns:.88fr 1.12fr;gap:32px;width:min(1160px,92vw);align-items:center}
+.phone-frame{background:#0d0c10;border:2px solid var(--line-hard);border-radius:28px;padding:26px 22px;box-shadow:0 32px 80px rgba(0,0,0,.75)}
+.phone-top{display:flex;justify-content:space-between;font:700 11px var(--mono);color:var(--chain);letter-spacing:.08em;margin-bottom:18px}
+.slider-track{position:relative;height:62px;border-radius:12px;background:#070608;border:1.5px solid rgba(250,76,54,.55);display:flex;align-items:center;justify-content:center;overflow:hidden;margin-top:16px}
+.slider-fill{position:absolute;inset:0 auto 0 0;width:54px;background:rgba(250,76,54,.24)}
+.slider-thumb{position:absolute;left:5px;top:5px;width:50px;height:50px;border-radius:9px;background:var(--red);display:grid;place-items:center;font:700 20px var(--mono);color:#fff;box-shadow:0 0 22px rgba(250,76,54,.5)}
+.scene.active .slider-thumb{animation:slide-veto 4.2s var(--ease) infinite}
+.scene.active .slider-fill{animation:fill-veto 4.2s var(--ease) infinite}
+@keyframes slide-veto{0%,22%{transform:translateX(0)}48%,85%{transform:translateX(235px)}100%{transform:translateX(0)}}
+@keyframes fill-veto{0%,22%{width:54px}48%,85%{width:100%}100%{width:54px}}
+.slider-label{font:700 12px var(--mono);letter-spacing:.1em;color:#ff9e8e;z-index:1}
+.paper-rc{margin-top:16px;background:var(--paper);color:var(--paper-ink);border-radius:8px;padding:14px 16px;font:12.5px/1.55 var(--mono)}
+.paper-rc b{display:flex;justify-content:space-between;border-bottom:1px dashed rgba(29,27,23,.35);padding-bottom:6px;margin-bottom:6px}
+
+.blast-cards{display:grid;gap:18px}
+.bcard{background:var(--s1);border:1px solid var(--line);border-radius:16px;padding:24px 26px;position:relative;overflow:hidden}
+.bcard.dead{border-color:rgba(250,76,54,.4)}
+.bcard.alive{border-color:rgba(126,224,160,.45);background:linear-gradient(145deg,rgba(126,224,160,.08),var(--s1) 60%)}
+.bcard-head{display:flex;justify-content:space-between;align-items:center}
+.bcard-head b{font-size:24px;letter-spacing:-.03em}
+.stamp{position:absolute;right:20px;top:44px;transform:rotate(-8deg);padding:6px 12px;border:2px solid var(--red);border-radius:5px;color:var(--red);font:700 13px var(--mono);letter-spacing:.08em;background:rgba(18,17,20,.9)}
+.wave-svg{width:180px;height:36px}
+.wave-svg path{fill:none;stroke-width:2;stroke-linecap:round;stroke-linejoin:round}
+.wave-svg .scan{stroke:var(--ok);stroke-dasharray:80 260;animation:wave-run 1.7s linear infinite}
+@keyframes wave-run{from{stroke-dashoffset:340}to{stroke-dashoffset:0}}
+
+/* Scene 5: Benchmarks & Closing */
+.proof-grid{margin-top:34px;display:grid;grid-template-columns:repeat(4,1fr);gap:16px;width:min(1160px,92vw)}
+.metric{background:var(--s1);border:1px solid var(--line);border-radius:14px;padding:26px 22px;text-align:center}
+.metric b{display:block;font:700 48px/1 var(--mono);letter-spacing:-.05em}
+.metric b small{font-size:20px;color:var(--muted);font-weight:400}
+.metric span{display:block;font-size:14px;color:var(--muted);margin-top:10px}
+.addrs{margin-top:24px;display:flex;flex-wrap:wrap;justify-content:center;gap:14px;font:400 13px var(--mono);color:var(--chain)}
+.addrs span{padding:9px 14px;border:1px solid rgba(185,156,255,.35);border-radius:8px;background:rgba(185,156,255,.06)}
+
+/* Minimal recording HUD (press H to hide) */
+.hud{
+  position:fixed;left:50%;bottom:24px;transform:translateX(-50%);z-index:20;
+  display:flex;align-items:center;gap:10px;padding:8px 14px;border-radius:99px;
+  background:rgba(18,17,20,.88);border:1px solid var(--line-hard);backdrop-filter:blur(10px);
+  font:400 12px var(--mono);color:var(--muted);transition:opacity .25s var(--ease);
+}
+body.clean .hud{opacity:0;pointer-events:none}
+.hud button{background:var(--s2);border:1px solid var(--line);color:var(--ink);border-radius:99px;padding:5px 12px;font:700 11.5px var(--mono);cursor:pointer}
+.hud button.on{background:var(--ink);color:#111;border-color:var(--ink)}
+.dots{display:flex;gap:6px;margin:0 6px}
+.dots i{width:8px;height:8px;border-radius:50%;background:var(--faint);cursor:pointer}
+.dots i.on{background:var(--red)}
+code{font:700 .9em var(--mono);color:var(--chain);background:rgba(185,156,255,.1);padding:1px 6px;border-radius:4px}
+</style>
+</head>
+<body>
+<div class="floor" aria-hidden="true"></div>
+<span class="ret tl"></span><span class="ret tr"></span><span class="ret bl"></span><span class="ret br"></span>
+
+<main class="stage">
+  <!-- SCENE 1: OPENING HOOK -->
+  <section class="scene active" data-scene="0">
+    <span class="kicker"><i></i>Meta Earth Hackathon 2026 · HARBOR · Track 04</span>
+    <h1>Your agent trades.<br>You hold the <em>veto</em>.</h1>
+    <p class="sub">In 2010, Satoshi didn't bet that cryptography could never fail—he engineered a two-handed failsafe. 0xVETO brings that discipline to personal trading agents.</p>
+    <div class="versus">
+      <div class="vcard">
+        <small>What everyone fears</small>
+        <div class="big">2²⁵⁶ ops</div>
+        <p>Brute-forcing SHA-256 or breaking elliptic-curve private keys.</p>
+      </div>
+      <div class="vs-badge">VS.</div>
+      <div class="vcard threat">
+        <small>What actually drains accounts today</small>
+        <div class="big">1 second</div>
+        <p>One poisoned market feed or silent MCP tool rug-pull against an agent holding raw API keys.</p>
+      </div>
+    </div>
+  </section>
+
+  <!-- SCENE 2: DUAL-BOUNDARY PIPELINE -->
+  <section class="scene" data-scene="1">
+    <span class="kicker red"><i></i>Deterministic Dual-Boundary Firewall</span>
+    <h2>Two walls between the LLM and your capital.</h2>
+    <p class="sub">Keep your existing trading agent. Exchange secrets never enter the model runtime.</p>
+    <div class="pipe-card">
+      <div class="nodes">
+        <div class="track"></div>
+        <div class="packet"></div>
+        <div class="nd">
+          <div class="nd-box"><svg viewBox="0 0 24 24"><rect x="6" y="6" width="12" height="12" rx="2"/><path d="M9 3v3M15 3v3M9 18v3M15 18v3M3 9h3M3 15h3M18 9h3M18 15h3"/></svg></div>
+          <b>N0</b><span>AI Trading Agent</span><small>Untrusted LLM runtime</small>
+        </div>
+        <div class="nd b1">
+          <div class="nd-box"><svg viewBox="0 0 24 24"><path d="M12 3l7 3v5.2c0 4.3-2.9 7.9-7 9.8-4.1-1.9-7-5.5-7-9.8V6z"/><path d="M9 12l2 2 4-4"/></svg></div>
+          <b>BOUNDARY 1</b><span>MCP Info Guard</span><small>Injection · TAP-15 · Exfil</small>
+        </div>
+        <div class="nd">
+          <div class="nd-box"><svg viewBox="0 0 24 24"><circle cx="8" cy="12" r="3.5"/><path d="M11.5 12H21M17.5 12v3M20.5 12v2.2"/></svg></div>
+          <b>BOUNDARY 2</b><span>Isolated Signer</span><small>Caps · Shared Budget · Keys</small>
+        </div>
+        <div class="nd me">
+          <div class="nd-box"><svg viewBox="0 0 24 24"><path d="M12 2.8l8 4.6v9.2l-8 4.6-8-4.6V7.4z"/><path d="M12 12l8-4.6M12 12v9.2M12 12L4 7.4"/></svg></div>
+          <b>ME CHAIN 400</b><span>Mandate Registry</span><small>Revision · Revoke · VetoVault</small>
+        </div>
+        <div class="nd">
+          <div class="nd-box"><svg viewBox="0 0 24 24"><path d="M4 8.5h15l-3.5-3.5M20 15.5H5l3.5 3.5"/></svg></div>
+          <b>VENUE</b><span>OKX Spot &amp; Vault</span><small>Signed fills only</small>
+        </div>
+      </div>
+      <div class="pipe-caption">
+        <span class="pill red">● Red pulse: Prompt injection / TAP-15 rug-pull deflected at B1</span>
+        <span class="pill ok">● Green pulse: Verified ≤ 500 USDT order executes cleanly</span>
+      </div>
+    </div>
+  </section>
+
+  <!-- SCENE 3: SWIVEL USB-C PHYSICAL KEY -->
+  <section class="scene" data-scene="2">
+    <span class="kicker ok"><i></i>Hand 1 · Reversible Autonomy</span>
+    <h2>Autonomy you can physically pull back.</h2>
+    <p class="sub">Dock the key for bounded trading. Pull it out and every order drops to per-order owner approval.</p>
+    <div class="key-stage">
+      <div class="hardware-box">
+        <svg class="key-svg" viewBox="0 0 460 170" aria-hidden="true">
+          <defs>
+            <linearGradient id="chassis" x1="0" y1="0" x2="0" y2="1"><stop offset="0" stop-color="#221f26"/><stop offset="1" stop-color="#100f12"/></linearGradient>
+            <linearGradient id="metal" x1="0" y1="0" x2="0" y2="1"><stop offset="0" stop-color="#f2ece2"/><stop offset="1" stop-color="#a8a095"/></linearGradient>
+          </defs>
+          <rect x="20" y="34" width="230" height="102" rx="18" fill="url(#chassis)" stroke="rgba(246,240,230,.28)" stroke-width="2"/>
+          <circle class="key-led" cx="48" cy="85" r="7"/>
+          <text x="72" y="64" fill="#9f9893" font-family="Space Mono,monospace" font-size="11" letter-spacing="2">0xVETO // PORT-01</text>
+          <rect x="72" y="76" width="144" height="36" rx="8" fill="#060507" stroke="rgba(246,240,230,.22)"/>
+          <g fill="#cfa84e">
+            <rect x="88" y="84" width="6" height="20" rx="1.5"/>
+            <rect x="100" y="84" width="6" height="20" rx="1.5"/>
+            <rect x="112" y="84" width="6" height="20" rx="1.5"/>
+            <rect x="124" y="84" width="6" height="20" rx="1.5"/>
+            <rect x="136" y="84" width="6" height="20" rx="1.5"/>
+          </g>
+          <g class="key-plug">
+            <rect x="126" y="79" width="214" height="30" rx="8" fill="url(#metal)" stroke="#fff4" stroke-width="1"/>
+            <rect x="148" y="87" width="84" height="14" rx="3" fill="#201e23"/>
+            <text x="190" y="98" text-anchor="middle" fill="#f6f0e6" font-family="Space Mono,monospace" font-size="9" font-weight="700">0xVETO KEY</text>
+            <circle cx="316" cy="94" r="9" fill="none" stroke="#5d5750" stroke-width="2.5"/>
+          </g>
+        </svg>
+        <div style="font:700 12px var(--mono);letter-spacing:.1em;color:var(--muted)">ATLAS MANDATE · REV 1 · CAP 500 USDT · SHARED BUDGET 2,000 USDT</div>
+      </div>
+      <div class="key-states">
+        <div class="kstate ok">
+          <b>Key Docked · Autonomous</b>
+          <h3>Fast inside the box</h3>
+          <p>Orders ≤ 500 USDT within the shared 2,000 USDT budget execute automatically after ME grant verification.</p>
+        </div>
+        <div class="kstate warn">
+          <b>Key Pulled / Over-Cap (+100 USDT)</b>
+          <h3>Single-use human confirmation</h3>
+          <p>600 USDT requests halt at Boundary 2 with a plain-English slip bound to exact <code>(grantId, rev, orderId)</code>—never widening the saved cap.</p>
+        </div>
+      </div>
+    </div>
+  </section>
+
+  <!-- SCENE 4: SECOND-DEVICE VETO & BLAST RADIUS = 1 -->
+  <section class="scene" data-scene="3">
+    <span class="kicker"><i></i>Hand 2 · Irrevocable On-Chain Kill Switch</span>
+    <h2>One phone swipe. Blast radius: one agent.</h2>
+    <p class="sub">Signing <code>revokeGrant(bytes32)</code> on Meta Earth Chain 400 halts OKX orders and VetoVault spends together—without touching peer agents.</p>
+    <div class="veto-stage">
+      <div class="phone-frame">
+        <div class="phone-top"><span>0xVETO // MOBILE KEY</span><span>ME-400</span></div>
+        <div style="font:700 20px var(--sans)">Atlas · GRANT-ATLAS-01</div>
+        <div style="font:400 12.5px var(--mono);color:var(--muted);margin-top:4px">Safety guard lifted · Armed</div>
+        <div class="slider-track">
+          <div class="slider-fill"></div>
+          <div class="slider-label">SLIDE TO VETO ATLAS &gt;&gt;&gt;</div>
+          <div class="slider-thumb">×</div>
+        </div>
+        <div class="paper-rc">
+          <b><span>REVOCATION RECEIPT</span><span>ME-400 FINAL</span></b>
+          <div>CALL&nbsp;&nbsp;&nbsp;: revokeGrant(grant-atlas-01)</div>
+          <div>OKX&nbsp;&nbsp;&nbsp;&nbsp;: 403 GRANT_REVOKED</div>
+          <div>VAULT&nbsp;&nbsp;: REVERT "Grant revoked"</div>
+        </div>
+      </div>
+      <div class="blast-cards">
+        <div class="bcard dead">
+          <div class="stamp">REVOKED // ME-400</div>
+          <div class="bcard-head"><b>Atlas</b><svg class="wave-svg" viewBox="0 0 180 36"><path d="M0 18h180" stroke="#66605c" stroke-dasharray="6 6"/></svg></div>
+          <p style="margin:12px 0 0;color:var(--muted)">Next compliant 200 USDT OKX buy blocked locally; <code>VetoVault.executeSpend</code> reverts deterministically on Chain 400.</p>
+        </div>
+        <div class="bcard alive">
+          <div class="bcard-head"><b>Iris <span style="font:700 12px var(--mono);color:var(--ok);margin-left:8px">ACTIVE · UNAFFECTED</span></b><svg class="wave-svg" viewBox="0 0 180 36"><path d="M0 18h36l8-13 10 26 9-18 6 5h34l8-13 10 26 9-18 6 5h44" stroke="rgba(126,224,160,.22)"/><path class="scan" d="M0 18h36l8-13 10 26 9-18 6 5h34l8-13 10 26 9-18 6 5h44"/></svg></div>
+          <p style="margin:12px 0 0;color:var(--ink2)">Separate <code>grant-iris-01</code> continues executing 600 USDT BTC/USDT trades normally with zero downtime.</p>
+        </div>
+      </div>
+    </div>
+  </section>
+
+  <!-- SCENE 5: VERIFIED PROOF & CLOSING -->
+  <section class="scene" data-scene="4">
+    <span class="kicker"><i></i>Verified Live on Meta Earth Testnet · Chain ID 400</span>
+    <h1>0x<em>VETO</em></h1>
+    <p class="sub">Your agent trades. You hold the veto.</p>
+    <div class="proof-grid">
+      <div class="metric"><b style="color:var(--ok)">5<small>/5</small></b><span>Benign utility workflows passed</span></div>
+      <div class="metric"><b style="color:var(--red)">11<small>/11</small></b><span>Adversarial &amp; policy attacks blocked</span></div>
+      <div class="metric"><b>0</b><span>Unauthorized exchange submissions</span></div>
+      <div class="metric"><b style="color:var(--chain)">0.14<small>ms</small></b><span>Local decision gate median latency</span></div>
+    </div>
+    <div class="addrs">
+      <span>VetoMandateRegistry · 0xC6d2259f…A7a18295</span>
+      <span>VetoVault · 0x7ca5d05b…83AEa26b</span>
+      <span>github.com/Cx33032/0xVETO</span>
+    </div>
+  </section>
+</main>
+
+<div class="hud" aria-label="Motion deck controls">
+  <button id="btn-prev" type="button">←</button>
+  <div class="dots" id="dots"></div>
+  <button id="btn-next" type="button">→</button>
+  <button id="btn-auto" type="button">Auto-Play (A)</button>
+  <span>Space: Next · H: Hide HUD</span>
+</div>
+
+<script>
+const scenes = [...document.querySelectorAll('.scene')];
+const dotsWrap = document.getElementById('dots');
+let idx = 0;
+let autoTimer = 0;
+
+scenes.forEach((_, i) => {
+  const d = document.createElement('i');
+  d.title = `Scene ${i + 1}`;
+  d.onclick = () => show(i);
+  dotsWrap.appendChild(d);
+});
+const dots = [...dotsWrap.children];
+
+function show(n) {
+  idx = (n + scenes.length) % scenes.length;
+  scenes.forEach((s, i) => s.classList.toggle('active', i === idx));
+  dots.forEach((d, i) => d.classList.toggle('on', i === idx));
+}
+
+function toggleAuto() {
+  const btn = document.getElementById('btn-auto');
+  if (autoTimer) {
+    clearInterval(autoTimer);
+    autoTimer = 0;
+    btn.classList.remove('on');
+    btn.textContent = 'Auto-Play (A)';
+  } else {
+    btn.classList.add('on');
+    btn.textContent = 'Playing… (A)';
+    autoTimer = setInterval(() => show(idx + 1), 6500);
+  }
+}
+
+document.getElementById('btn-prev').onclick = () => show(idx - 1);
+document.getElementById('btn-next').onclick = () => show(idx + 1);
+document.getElementById('btn-auto').onclick = toggleAuto;
+
+document.addEventListener('keydown', (e) => {
+  if (e.code === 'Space' || e.key === 'ArrowRight') { e.preventDefault(); show(idx + 1); }
+  else if (e.key === 'ArrowLeft') { e.preventDefault(); show(idx - 1); }
+  else if (e.key.toLowerCase() === 'a') toggleAuto();
+  else if (e.key.toLowerCase() === 'h') document.body.classList.toggle('clean');
+  else if (/^[1-5]$/.test(e.key)) show(Number(e.key) - 1);
+});
+
+show(0);
+</script>
+</body>
+</html>

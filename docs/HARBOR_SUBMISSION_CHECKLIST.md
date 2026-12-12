@@ -12,7 +12,7 @@ Submission deadline: **2026-12-21 15:59 UTC+0** (**2026-12-21 23:59 UTC+8**)
 
 ## 2. Five Required Deliverables
 - [ ] **Project Description**: Target users, problem solved, 4-module architecture, and ME access methods (`VetoMandateRegistry`, `VetoVault`, `meta-earth-js-sdk`).
-- [ ] **Code Repository**: Public URL (`https://github.com/mia03ther/0xVETO`), final commit hash, and reproducible local run instructions.
+- [ ] **Code Repository**: Public URL (`https://github.com/Cx33032/0xVETO`), final commit hash, and reproducible local run instructions.
 - [ ] **Demo Video (3–5 min)**: English narration or English subtitles showing:
   1. 30-second problem + 4-swimlane architecture overview (with 2D/3D USB-C key concept animation).
   2. Signing a `500 USDT` mandate anchored on ME Network.
