@@ -82,6 +82,7 @@ export function Attention({ state, onReview, onResume }: {
   if (!state) return null;
   const items: ReactNode[] = [];
   for (const a of state.agents) {
+    if (a.displayStatus === 'REVOKED') continue;
     for (const p of a.pendingOrders) {
       items.push(<div key={'p' + p.orderId} className="attention-banner" role="status">
         <AlertGlyph />

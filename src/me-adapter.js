@@ -129,7 +129,9 @@ export class MeNetworkAdapter {
     const g = this.grants.get(grantId);
     if (!g || g.revoked) throw new Error('Grant inactive');
     if (actor !== g.owner) throw new Error('Only grant owner');
-    if (amount <= 0) throw new Error('Zero deposit');
+    if (typeof amount !== 'number' || !Number.isFinite(amount) || amount <= 0) {
+      throw new Error('Invalid deposit amount');
+    }
     this.vaultBalances.set(grantId, (this.vaultBalances.get(grantId) ?? 0) + amount);
     return { balance: this.vaultBalances.get(grantId) };
   }
@@ -161,7 +163,10 @@ export class MeNetworkAdapter {
       if (this.vaultConsumedOrders.get(grantId)?.has(orderId)) throw new Error('Duplicate order');
       const bal = this.vaultBalances.get(grantId) ?? 0;
       const spent = this.vaultSpent.get(grantId) ?? 0;
-      if (amount <= 0 || bal < amount) throw new Error('Insufficient vault balance');
+      if (typeof amount !== 'number' || !Number.isFinite(amount) || amount <= 0) {
+        throw new Error('Invalid spend amount');
+      }
+      if (bal < amount) throw new Error('Insufficient vault balance');
       if (spent + amount > g.totalBudget) throw new Error('Exceeds cumulative budget');
       if (amount > g.perOrderCap) {
         const ex = this.vaultExceptions.get(grantId)?.get(orderId);
@@ -183,6 +188,9 @@ export class MeNetworkAdapter {
     if (!this.vaultAllowlist.get(grantId)?.has(recipient)) {
       throw new Error('Recipient not allowed');
     }
+    if (typeof amount !== 'number' || !Number.isFinite(amount) || amount <= 0) {
+      throw new Error('Invalid exception amount');
+    }
     this.vaultExceptions.get(grantId).set(orderId, { expectedRevision, recipient, amount });
   }
 
@@ -201,7 +209,10 @@ export class MeNetworkAdapter {
     if (consumed.has(orderId)) throw new Error('Duplicate order');
     const bal = this.vaultBalances.get(grantId) ?? 0;
     const spent = this.vaultSpent.get(grantId) ?? 0;
-    if (amount <= 0 || bal < amount) throw new Error('Insufficient vault balance');
+    if (typeof amount !== 'number' || !Number.isFinite(amount) || amount <= 0) {
+      throw new Error('Invalid spend amount');
+    }
+    if (bal < amount) throw new Error('Insufficient vault balance');
     if (spent + amount > g.totalBudget) throw new Error('Exceeds cumulative budget');
 
     if (amount > g.perOrderCap) {

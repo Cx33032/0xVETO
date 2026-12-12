@@ -191,6 +191,11 @@ export class VetoExecutor {
     const s = this._session(order.agentId);
     const m = s.mandate;
 
+    // 0. Require a non-empty string orderId so missing IDs never collide under `undefined`
+    if (typeof order.orderId !== 'string' || !order.orderId.trim()) {
+      return { decision: 'BLOCKED', reason: 'INVALID_ORDER_ID', executed: false };
+    }
+
     // 1. Idempotency / duplicate-retry check
     if (s.submittedOrders.has(order.orderId)) {
       return { ...s.submittedOrders.get(order.orderId), deduplicated: true };

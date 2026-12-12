@@ -60,7 +60,13 @@ class HttpError extends Error {
 function isAllowedOrigin(origin, hostHeader) {
   if (!origin) return true;
   if (EXTRA_ALLOWED_ORIGINS.has(origin)) return true;
-  if (origin === 'tauri://localhost' || origin === 'http://tauri.localhost') return true;
+  if (
+    origin === 'tauri://localhost' ||
+    origin === 'http://tauri.localhost' ||
+    origin === 'https://tauri.localhost'
+  ) {
+    return true;
+  }
   let parsed;
   try {
     parsed = new URL(origin);
@@ -435,7 +441,11 @@ export function createVetoServer(options = {}) {
         const body = await readBody(req);
         const m = session.mandate;
         const recipient = body.recipient || m.allowedRecipients?.[0] || '0x0000000000000000000000000000000000000001';
-        const amount = Number(body.amount ?? 100);
+        const rawAmount = body.amount === undefined ? 100 : body.amount;
+        const amount = typeof rawAmount === 'number' ? rawAmount : Number.NaN;
+        if (!body.amountWei && (!Number.isFinite(amount) || amount <= 0)) {
+          throw new HttpError(400, 'Simulation amount must be a positive finite number');
+        }
         const orderId = body.orderId || `sim-${Date.now()}`;
         const sim =
           runtime.activeMode === 'testnet'

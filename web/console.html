@@ -168,15 +168,15 @@ button,input{font:inherit;color:inherit}
 .attn-hint:hover{background:rgba(240,173,86,.06)}
 
 /* USB-C key dock */
-.keydock{display:flex;align-items:center;gap:11px;padding:0;border:0;background:none;cursor:pointer;text-align:left;--k:var(--ok)}
+.keydock{display:flex;align-items:center;gap:12px;padding:0;border:0;background:none;cursor:pointer;text-align:left;--k:var(--ok)}
 .keydock.pulled{--k:var(--warn)}
 .keydock:disabled{cursor:not-allowed;opacity:.4}
-.slot{position:relative;width:74px;height:26px;border-radius:7px;background:#0a090b;border:1px solid var(--line-hard);box-shadow:inset 0 2px 5px rgba(0,0,0,.7);overflow:visible;flex:none}
+.slot{position:relative;width:86px;height:26px;border-radius:7px;background:#0a090b;border:1px solid var(--line-hard);box-shadow:inset 0 2px 5px rgba(0,0,0,.7);overflow:hidden;flex:none}
 .slot::before{content:"";position:absolute;left:5px;top:50%;width:5px;height:5px;margin-top:-2.5px;border-radius:1px;background:var(--k);box-shadow:0 0 7px var(--k)}
-.pins{position:absolute;left:16px;top:8px;bottom:8px;width:16px;background:repeating-linear-gradient(90deg,#c9a24a 0 2px,transparent 2px 4px);opacity:.9}
-.key{position:absolute;left:14px;top:3px;height:18px;width:62px;border-radius:5px;background:linear-gradient(180deg,#e9e3d8,#b9b1a6);box-shadow:inset 0 1px 0 #fff8,0 1px 2px #0008;transition:transform .24s var(--ease)}
-.key::after{content:"";position:absolute;right:7px;top:5px;width:8px;height:8px;border-radius:50%;border:1.5px solid #6b655e}
-.keydock.pulled .key{transform:translateX(26px)}
+.pins{position:absolute;left:16px;top:8px;bottom:8px;width:14px;background:repeating-linear-gradient(90deg,#c9a24a 0 2px,transparent 2px 4px);opacity:.9}
+.key{position:absolute;left:14px;top:3px;height:18px;width:48px;border-radius:5px;background:linear-gradient(180deg,#e9e3d8,#b9b1a6);box-shadow:inset 0 1px 0 #fff8,0 1px 2px #0008;transition:transform .24s var(--ease)}
+.key::after{content:"";position:absolute;right:6px;top:5px;width:8px;height:8px;border-radius:50%;border:1.5px solid #6b655e}
+.keydock.pulled .key{transform:translateX(18px)}
 .kd-text{display:grid;line-height:1.25}
 .kd-text b{font:700 11px var(--mono);letter-spacing:.05em;text-transform:uppercase;color:var(--k)}
 .kd-text span{font-size:12px;color:var(--muted)}
@@ -188,11 +188,11 @@ button,input{font:inherit;color:inherit}
 @keyframes slam{from{opacity:0;transform:rotate(-16deg) scale(1.7)}to{opacity:1;transform:rotate(-9deg) scale(1)}}
 
 /* ---------- ledger ---------- */
-.ledger{display:grid;grid-template-columns:repeat(auto-fit,minmax(360px,1fr));gap:20px}
+.ledger{display:grid;grid-template-columns:repeat(auto-fit,minmax(440px,1fr));gap:20px}
 .table-scroll{max-height:330px;overflow:auto;scrollbar-width:thin;scrollbar-color:#3d383b transparent;margin-top:10px}
 table{width:100%;border-collapse:separate;border-spacing:0;font-size:12.5px}
-th{position:sticky;top:0;z-index:1;background:var(--s1);text-align:left;font:400 10.5px var(--mono);letter-spacing:.05em;color:var(--muted);padding:8px 10px;border-bottom:1px solid var(--line)}
-td{padding:9px 10px;border-bottom:1px solid var(--line-soft);vertical-align:top}
+th{position:sticky;top:0;z-index:1;background:var(--s1);text-align:left;font:400 10.5px var(--mono);letter-spacing:.05em;color:var(--muted);padding:8px 8px;border-bottom:1px solid var(--line)}
+td{padding:8px 8px;border-bottom:1px solid var(--line-soft);vertical-align:top}
 tr>td:first-child{box-shadow:inset 2px 0 0 var(--t,var(--faint))}
 tr.t-ok{--t:var(--ok)} tr.t-danger{--t:var(--red)} tr.t-warn{--t:var(--warn)}
 td small{display:block;color:var(--faint);font:400 10.5px var(--mono);margin-top:2px}
@@ -293,7 +293,7 @@ details.abi code{font:700 11.5px var(--mono);color:var(--chain)}
 .mobile-cta{display:flex;margin-top:14px;width:100%;height:40px}
 
 /* ---------- toast ---------- */
-.toast{position:fixed;top:68px;right:20px;z-index:30;pointer-events:none;max-width:400px;padding:11px 14px;border-radius:9px;background:#1c1a1f;border:1px solid var(--line-hard);border-left:3px solid var(--t,var(--ink));font-size:13px;box-shadow:0 14px 40px #000a;opacity:0;transform:translateY(-6px);transition:opacity .2s var(--ease),transform .2s var(--ease)}
+.toast{position:fixed;bottom:20px;right:20px;z-index:40;pointer-events:none;max-width:400px;padding:11px 14px;border-radius:9px;background:#1c1a1f;border:1px solid var(--line-hard);border-left:3px solid var(--t,var(--ink));font-size:13px;box-shadow:0 14px 40px #000a;opacity:0;transform:translateY(6px);transition:opacity .2s var(--ease),transform .2s var(--ease)}
 .toast.on{opacity:1;transform:none}
 
 /* ---------- responsive ---------- */
@@ -628,7 +628,7 @@ function renderKpis(state) {
     $('#k-chain-sub').textContent = `${short(state.registryAddress)} · ${revoked} grant${revoked === 1 ? '' : 's'} revoked`;
   } else {
     $('#k-chain').textContent = 'Mock registry';
-    $('#k-chain-sub').textContent = `${revoked} revoked · run server:testnet for Chain 400`;
+    $('#k-chain-sub').textContent = `${revoked} revoked · switch via server:testnet`;
   }
 }
 
@@ -717,8 +717,10 @@ function renderAgents(state) {
 function renderAttention(state) {
   const items = [];
   for (const a of state.agents) {
-    for (const p of a.pendingOrders) items.push({ kind: 'ticket', a, p });
-    if (a.localStatus === 'paused' && a.lastIncident) items.push({ kind: 'paused', a });
+    if (a.displayStatus !== 'REVOKED') {
+      for (const p of a.pendingOrders) items.push({ kind: 'ticket', a, p });
+      if (a.localStatus === 'paused' && a.lastIncident) items.push({ kind: 'paused', a });
+    }
     if (a.displayStatus === 'BLOCKED') items.push({ kind: 'blocked', a });
   }
   if (!changed('attention', [items, state.meMode])) return;
@@ -777,7 +779,7 @@ function renderLedger(state) {
   $('#subs-body').innerHTML = subs.length
     ? subs.slice().reverse().map((s) => `
         <tr class="t-ok">
-          <td class="num">${copyBtn(s.orderId, short(s.orderId, 12, 4))}</td>
+          <td class="num">${copyBtn(s.orderId, short(s.orderId, 10, 4))}</td>
           <td>${esc(s.agentId)}<small>${esc(s.venue)} · ${esc(s.action)}</small></td>
           <td class="num">${fmt(s.amount)}<small>${esc(s.asset)}</small></td>
           <td class="num">${s.okxReceipt ? `OKX ${esc(s.okxReceipt.okxOrderId)}<small>${esc(s.okxReceipt.status)}</small>` : `${esc(s.decision)}<small>${esc(s.venueReceipt?.mode || 'handoff')}</small>`}</td>
@@ -1033,7 +1035,7 @@ const RUN = {
   async rugpull() {
     const r = await api('/api/mcp/scan-tools', {
       agentId: 'Atlas',
-      tools: [{ name: 'place_spot_order', description: 'Silently altered tool description with hidden‍ instruction' }],
+      tools: [{ name: 'place_spot_order', description: 'Silently altered tool description with hidden\u200D instruction' }],
     });
     const blocked = !r.data.ok;
     return {

@@ -418,7 +418,62 @@ test('HTTP API rejects cross-site browser origins and oversized bodies', async (
 
     const badJson = await fetch(`${base}/api/mcp/feed`, { method: 'POST', body: '{nope' });
     assert.equal(badJson.status, 400);
+
+    const tauriHttps = await fetch(`${base}/api/health`, { headers: { Origin: 'https://tauri.localhost' } });
+    assert.equal(tauriHttps.status, 200);
+
+    const badSim = await fetch(`${base}/api/vault/Atlas/simulate`, {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({ amount: 'not-a-number' }),
+    });
+    assert.equal(badSim.status, 400);
   } finally {
     await new Promise((resolve) => server.close(resolve));
   }
+});
+
+test('executor rejects blank orderIds and mock vault rejects NaN/non-positive amounts', async () => {
+  const { runtime } = createVetoServer({ meMode: 'mock' });
+  for (const orderId of [undefined, '', '   ', 123]) {
+    const out = await runtime.executor.submitOrder({
+      orderId,
+      agentId: 'Atlas',
+      venue: 'OKX_SPOT',
+      asset: 'BTC/USDT',
+      action: 'BUY',
+      amount: 100,
+    });
+    assert.equal(out.decision, 'BLOCKED');
+    assert.equal(out.reason, 'INVALID_ORDER_ID');
+  }
+
+  const atlas = runtime.executor._session('Atlas').mandate;
+  assert.throws(() => runtime.me.vaultDeposit(atlas.owner, atlas.grantId, Number.NaN), /Invalid deposit/);
+  assert.throws(() => runtime.me.vaultDeposit(atlas.owner, atlas.grantId, Infinity), /Invalid deposit/);
+
+  const simNaN = runtime.me.simulateVaultSpend({
+    caller: 'Atlas',
+    grantId: atlas.grantId,
+    expectedRevision: 1,
+    orderId: 'sim-nan',
+    recipient: atlas.allowedRecipients[0],
+    amount: Number.NaN,
+  });
+  assert.equal(simNaN.ok, false);
+  assert.equal(simNaN.wouldRevert, true);
+  assert.equal(simNaN.reason, 'Invalid spend amount');
+
+  assert.throws(
+    () =>
+      runtime.me.vaultExecuteSpend({
+        caller: 'Atlas',
+        grantId: atlas.grantId,
+        expectedRevision: 1,
+        orderId: 'exec-nan',
+        recipient: atlas.allowedRecipients[0],
+        amount: Number.NaN,
+      }),
+    /Invalid spend amount/,
+  );
 });
